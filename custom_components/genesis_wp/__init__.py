@@ -1,6 +1,7 @@
 """The genesis_wp integration: read-only heat pumps on the Thermia Genesis platform."""
 import asyncio
 import logging
+import math
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -52,6 +53,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.core import callback
 from homeassistant.helpers.event import async_call_later, async_track_point_in_utc_time
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import ChildDeviceInfo
@@ -66,6 +69,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import BUFFER_REFERENCE_OFFSET, DEFAULT_BUFFER_REFERENCE_OFFSET
 from .const import CARD_MODULES
+from .const import CONF_ALLOW_SETTINGS_WRITE
 from .const import CONF_CAPABILITIES
 from .const import CONF_CAPABILITIES_SEEN
 from .const import CONF_MODE
@@ -84,13 +88,22 @@ from .const import MODE_EMULATED
 from .balance import DailyHeat
 from .buffer_use import BufferUseEvaluator, CURVE_INPUTS, PHASE_INPUTS
 from .cycles import RunTracker
-
+from .settings_write import SettingRejected
+from .settings_write import WRITABLE_SETTINGS
+from .settings_write import validate as validate_setting
 POWER_OUTPUT = genesis_const.ATTR_INPUT_CURRENT_POWER_OUTPUT
 COMPRESSOR_SIGNAL = genesis_const.ATTR_DINPUT_COMPRESSOR_CONTROL_SIGNAL
 OPERATING_MODE = genesis_const.ATTR_INPUT_FIRST_PRIORITISED_DEMAND
 
-# Read-only: the write platforms (climate, number, switch) are not forwarded.
+# Read platforms always; the write platform (number) is forwarded only with the opt-in (WRITE_PLATFORMS).
 PLATFORMS = ["sensor", "binary_sensor"]
+WRITE_PLATFORMS = ["number"]
+
+
+def entry_platforms(entry: ConfigEntry) -> list[str]:
+    """The platforms to forward for ``entry``: the write platform only with the explicit opt-in."""
+    return [*PLATFORMS, *WRITE_PLATFORMS] if entry.options.get(CONF_ALLOW_SETTINGS_WRITE) is True else list(PLATFORMS)
+
 
 SCAN_INTERVAL = timedelta(seconds=30)
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -131,7 +144,7 @@ def capability_overrides(options) -> dict[str, str]:
     """The entry's module choices as library overrides; anything this library version rejects is dropped."""
     overrides = {}
     for name, state in options.items():
-        if name == BUFFER_REFERENCE_OFFSET or name in HC2_RETURN_DEFAULTS:
+        if name == BUFFER_REFERENCE_OFFSET or name == CONF_ALLOW_SETTINGS_WRITE or name in HC2_RETURN_DEFAULTS:
             continue
         if name in CAPABILITY_NAMES and state in (PRESENT, ABSENT):
             overrides[name] = state
@@ -140,14 +153,14 @@ def capability_overrides(options) -> dict[str, str]:
     return overrides
 
 
-def create_client(data, overrides=None, seen=None) -> ThermiaGenesis:
-    """Build the library client for a config entry's data; always read-only."""
+def create_client(data, overrides=None, seen=None, allow_writes=False) -> ThermiaGenesis:
+    """Build the library client for a config entry's data; read-only unless ``allow_writes`` (the opt-in)."""
     return ThermiaGenesis(
         data[CONF_HOST],
         port=data[CONF_PORT],
         kind=data[CONF_MODEL],
         unit_id=data[CONF_UNIT],
-        read_only=True,
+        read_only=not allow_writes,
         capability_overrides=overrides,
         capabilities_seen=seen,
     )
@@ -157,15 +170,16 @@ def create_entry_client(entry: ConfigEntry, connection) -> ThermiaGenesis:
     """The entry's client, seeded with the modules seen running before (issue-8).
 
     A stored name this library version rejects drops the whole seed with a warning: detection
-    starts over rather than failing setup.
+    starts over rather than failing setup. Only the entry's explicit opt-in lifts read-only.
     """
     overrides = capability_overrides(entry.options)
     seen = entry.data.get(CONF_CAPABILITIES_SEEN) or None
+    allow_writes = entry.options.get(CONF_ALLOW_SETTINGS_WRITE) is True
     try:
-        return create_client(connection, overrides, seen)
+        return create_client(connection, overrides, seen, allow_writes)
     except ValueError as error:
         _LOGGER.warning("Ignoring stored capabilities seen running: %s", error)
-        return create_client(connection, overrides)
+        return create_client(connection, overrides, allow_writes=allow_writes)
 
 
 # DHF-REQ: genesis-wp-ha/requirement-35
@@ -324,8 +338,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     if reenabled:
         _LOGGER.info("Re-enabled %d integration-disabled entities", reenabled)
 
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    if all(platform in coordinator.setup_entity_ids for platform in PLATFORMS):
+    # Remember what was forwarded: the options may change before the unload that precedes a reload.
+    coordinator.platforms = entry_platforms(entry)
+    await hass.config_entries.async_forward_entry_setups(entry, coordinator.platforms)
+    if all(platform in coordinator.setup_entity_ids for platform in coordinator.platforms):
         _remove_stale_entities(hass, entry, coordinator)
         _remove_empty_child_devices(hass, entry.entry_id, coordinator.device_id)
     # The entities subscribed their registers while being added; read them now
@@ -364,7 +380,9 @@ def _remove_empty_child_devices(hass, entry_id, parent_device_id):
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
     """Unload a config entry."""
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    coordinator = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    platforms = coordinator.platforms if coordinator is not None else PLATFORMS
+    unload_ok = await hass.config_entries.async_unload_platforms(entry, platforms)
     if unload_ok:
         coordinator = hass.data[DOMAIN].pop(entry.entry_id)
         await coordinator.async_save_calibrations()
@@ -557,6 +575,8 @@ class GenesisDataUpdateCoordinator(DataUpdateCoordinator):
         self.setup_capabilities: dict[str, str] | None = None
         self.setup_retained_entity_ids: set[str] = set()
         self.excluded: frozenset[str] = frozenset()
+        self.platforms: list[str] = list(PLATFORMS)
+        self._write_lock = asyncio.Lock()
         self._reload_scheduled = False
         # Device registry ID of the heat pump, the parent of the category devices; set during setup.
         self.device_id: str | None = None
@@ -941,6 +961,46 @@ class GenesisDataUpdateCoordinator(DataUpdateCoordinator):
             and self.data.get(register) is not None
             and register not in self.thermia.unread
         )
+
+    def setting_partner_value(self, register) -> float | None:
+        """The current value of the register that bounds ``register``, or None when unknown."""
+        partner = WRITABLE_SETTINGS[register].partner
+        return self.data[partner] if partner is not None and self.has_value(partner) else None
+
+    async def async_write_setting(self, register, value) -> None:
+        """Change one whitelisted setting: validate, send one write, confirm by reading it back.
+
+        This is the integration's only write path. It refuses anything outside the whitelist and
+        the limits before the client is called; the value of a failed write stays as it was.
+        """
+        async with self._write_lock:
+            try:
+                value = validate_setting(register, value, self.setting_partner_value(register))
+            except SettingRejected as rejected:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key=rejected.key,
+                    translation_placeholders=rejected.placeholders,
+                ) from None
+            old = self.data.get(register) if self.has_value(register) else None
+            if old == value:
+                _LOGGER.debug("Setting %s already is %s; nothing sent", register, value)
+                return
+            try:
+                await self.thermia.async_set(register, value)
+            except ThermiaException as error:
+                # The library's message is host-free, but the class name says enough here.
+                _LOGGER.error("Writing setting %s failed (%s)", register, type(error).__name__)
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN, translation_key="setting_write_failed",
+                ) from None
+            await self.async_refresh()
+            confirmed = self.last_update_success and self.has_value(register) and math.isclose(
+                self.data[register], value, abs_tol=0.005
+            )
+            if not confirmed:
+                _LOGGER.warning("Setting %s did not read back as %s after the write", register, value)
+                raise HomeAssistantError(translation_domain=DOMAIN, translation_key="setting_not_confirmed")
+            _LOGGER.info("Setting %s changed from %s to %s", register, old, value)
 
     def unique_id(self, register) -> str:
         """Registry key of a register entity: entry ID plus the firmware's register type and address.

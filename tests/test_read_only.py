@@ -24,7 +24,8 @@ async def test_only_read_platforms_are_forwarded(hass, start_emulator):
     assert sorted(PLATFORMS) == ["binary_sensor", "sensor"]
     entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
     assert {e.domain for e in entities} == {"binary_sensor", "sensor"}
-    assert not {p.stem for p in PACKAGE.glob("*.py")} & WRITE_PLATFORMS
+    # The opt-in number platform is the only write platform; it is forwarded only with the opt-in on.
+    assert {p.stem for p in PACKAGE.glob("*.py")} & WRITE_PLATFORMS == {"number"}
     assert not (PACKAGE / "services.yaml").exists()
 
 

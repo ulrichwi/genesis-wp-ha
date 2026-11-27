@@ -198,7 +198,9 @@ async def test_options_step_lists_modules_with_automatic_default(hass, start_emu
 
     fields = {
         str(key): key for key in result["data_schema"].schema
-        if str(key) not in {"show_absent", "buffer_volume", "circuit_flow", "buffer_reference_offset"}
+        if str(key) not in {
+            "show_absent", "buffer_volume", "circuit_flow", "buffer_reference_offset", "allow_settings_write",
+        }
     }
     detected = hass.data[DOMAIN][entry.entry_id].thermia.capabilities
     expected = [name for name in model_capabilities(WPE_I_KIND) if detected[name].state != "absent"]

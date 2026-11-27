@@ -25,6 +25,7 @@ CONF_MODE = "mode"  # absent for a real heat pump
 CONF_PROFILE = "profile"
 CONF_CAPABILITIES = "capabilities"  # emulated: modules switched against the profile, {name: on}
 CONF_CAPABILITIES_SEEN = "capabilities_seen"  # modules the library has seen running, kept across reloads
+CONF_ALLOW_SETTINGS_WRITE = "allow_settings_write"  # options: opt-in to changing three controller settings
 BUFFER_REFERENCE_OFFSET = "buffer_reference_offset"
 DEFAULT_BUFFER_REFERENCE_OFFSET = 2.0
 HC2_RETURN_DEFAULTS = {"buffer_volume": 300, "circuit_flow": 18.33}

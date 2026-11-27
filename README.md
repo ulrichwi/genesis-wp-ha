@@ -7,7 +7,7 @@ A custom component for [Home Assistant](https://home-assistant.io/), domain `gen
 
 It is built on the [genesis-wp](https://github.com/david-aggeler/genesis-wp) library, and it can be installed alongside the upstream `thermiagenesis` integration.
 
-> **Status: in development, not released.** The integration is being moved onto the async, read-only genesis-wp library. Until that work is done, this tree still carries upstream's entities and its `pythermiagenesis` dependency. The target is a strictly read-only integration (sensor and binary_sensor) that never writes to the heat pump.
+> **Status: in development, not released.** The integration is being moved onto the async, read-only genesis-wp library. Until that work is done, this tree still carries upstream's entities and its `pythermiagenesis` dependency. The target is a read-only integration (sensor and binary_sensor) that writes to the heat pump only after an explicit opt-in (three `number` entities, see *Changing settings*).
 
 ## Installation
 
@@ -23,7 +23,7 @@ Manual install: copy `custom_components/genesis_wp/` into your Home Assistant `c
 
 *Settings → Devices & services → Add integration → Genesis WP* asks what to add:
 
-- **Real heat pump**: enter the host name or IP address and pick the model. The Modbus TCP port (default 502) sits under *Advanced*. The integration only reads; it never writes to the heat pump.
+- **Real heat pump**: enter the host name or IP address and pick the model. The Modbus TCP port (default 502) sits under *Advanced*. By default the integration only reads; it never writes to the heat pump (see *Changing settings* below for the opt-in).
 - **Emulated heat pump**: pick a firmware profile recorded from a real unit. The integration runs [genesis-wp-emulator](https://github.com/david-aggeler/genesis-wp) inside Home Assistant on `127.0.0.1` with a free port and simulated drift. It never reaches a real device. A second step offers the plant's modules (hot water, pool, cooling, second heating circuit and others) as switches, starting from what the recording contains; the library decides which modules can be switched. Entities follow the chosen modules. To change them later, remove the entry and add it again. The device is named "… (emulated)" and can sit next to a real one. Removing or reloading the entry stops the emulator.
 
 Both kinds of entry have **Configure** (the options): one choice per module of the model. *Automatic* follows what the heat pump reports, and a module reported absent gets no entities. *Installed* keeps the entities of a fitted module the heat pump reports absent. A module that is fitted but switched off, such as passive cooling in winter, already keeps its entities on Automatic. *Not installed* hides a module the heat pump does not have. Saving reloads the entry.
@@ -31,6 +31,22 @@ Both kinds of entry have **Configure** (the options): one choice per module of t
 The heat pump's entities sit on child devices of the heat pump, one per plant section: heating system, additional heating circuits, buffer tank, hot water, cooling, pool, internal heat pump, refrigerant safety module, electric meter and energy, controller. A section without entities gets no child device. Alarms and read-only settings appear under *Diagnostic*.
 
 An emulator on another machine also works: run `genesis-wp-emulator --host 0.0.0.0 --port 5020 --dynamics` there (from the genesis-wp library's `emulator` extra), then add a **Real heat pump** with that host and port 5020.
+
+## Changing settings (opt-in, off by default)
+
+The integration is read-only until you switch on *Configure → Allow changing controller settings*. Only then does it add three `number` entities (category *Configuration*), and nothing else can write: there are no services and no other writable entity. Switching the option off removes the entities and makes the integration read-only again.
+
+| Entity | Range | Step |
+|---|---|---|
+| Room set point (heating circuit 1) | 10.0 to 30.0 °C | 0.5 K |
+| Hot water start temperature | 25.0 °C up to 5 K below the stop temperature | 0.5 K |
+| Hot water stop temperature | 5 K above the start temperature (at least 30.0 °C) up to 65.0 °C | 0.5 K |
+
+- The ranges are those of the manufacturer's app. A value outside them, or one that breaks the 5 K rule, is refused before anything is sent. To move both hot water values up, raise the stop temperature first, then the start temperature; to move them down, lower the start temperature first.
+- A change sends one write, reads the register back, and keeps the old state if the heat pump did not take the value.
+- The controller may ignore the hot water values unless its hot water mode is *Normal*; the integration cannot read that mode.
+- The hot water entities exist only if the hot water module is present.
+- Try this first on an **Emulated heat pump** entry. Writing to a real plant is at your own risk.
 
 ## Heating curve card
 

@@ -32,6 +32,7 @@ from . import read_capabilities
 from .const import BUFFER_REFERENCE_OFFSET
 from .const import DEFAULT_BUFFER_REFERENCE_OFFSET
 from .const import CONF_ADVANCED
+from .const import CONF_ALLOW_SETTINGS_WRITE
 from .const import CONF_CAPABILITIES
 from .const import CONF_MODE
 from .const import CONF_MODEL
@@ -384,6 +385,8 @@ class GenesisOptionsFlow(config_entries.OptionsFlowWithReload):
                 constants[BUFFER_REFERENCE_OFFSET] = offset
                 self._options = module_choices(user_input, self._page_names)
                 self._options.update(constants)
+                if user_input.get(CONF_ALLOW_SETTINGS_WRITE):
+                    self._options[CONF_ALLOW_SETTINGS_WRITE] = True
                 if user_input.get(SHOW_ABSENT):
                     return await self.async_step_absent_modules()
                 return self.async_create_entry(data=self._options)
@@ -406,6 +409,10 @@ class GenesisOptionsFlow(config_entries.OptionsFlowWithReload):
         })] = NumberSelector(NumberSelectorConfig(
             min=0, max=10, step=0.5, mode=NumberSelectorMode.BOX, unit_of_measurement="K",
         ))
+        # Explicit opt-in to changing three controller settings; off by default.
+        fields[vol.Required(
+            CONF_ALLOW_SETTINGS_WRITE, default=options.get(CONF_ALLOW_SETTINGS_WRITE) is True
+        )] = bool
         schema = schema.extend(fields)
         return self.async_show_form(
             step_id="init",

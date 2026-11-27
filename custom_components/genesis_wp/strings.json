@@ -121,7 +121,11 @@
           "buffer_volume": "Buffer volume",
           "buffer_reference_offset": "Buffer reference offset",
           "circuit_flow": "Heating circuit 2 flow",
-          "show_absent": "Show modules detected as not installed"
+          "show_absent": "Show modules detected as not installed",
+          "allow_settings_write": "Allow changing controller settings"
+        },
+        "data_description": {
+          "allow_settings_write": "Adds three number entities that change the room set point of heating circuit 1 and the hot water start and stop temperature on the heat pump. Off by default: with it off, Home Assistant never writes to the heat pump. The hot water values may be ignored by the controller unless its hot water mode is Normal. Keep the start temperature at least 5 K below the stop temperature: raise the stop temperature first, then the start temperature."
         }
       },
       "absent_modules": {
@@ -212,6 +216,40 @@
       "derived_last_run_length": {
         "name": "Last run length"
       }
+    },
+    "number": {
+      "room_set_point": {
+        "name": "Room set point (heating circuit 1)"
+      },
+      "hot_water_start_temperature": {
+        "name": "Hot water start temperature"
+      },
+      "hot_water_stop_temperature": {
+        "name": "Hot water stop temperature"
+      }
+    }
+  },
+  "exceptions": {
+    "setting_not_writable": {
+      "message": "This setting cannot be changed."
+    },
+    "setting_partner_unknown": {
+      "message": "The hot water start and stop temperatures have not both been read yet. Try again after the next update."
+    },
+    "setting_not_a_number": {
+      "message": "Enter a number."
+    },
+    "setting_step": {
+      "message": "Use steps of {step} K."
+    },
+    "setting_out_of_range": {
+      "message": "The value must be between {minimum} and {maximum} °C."
+    },
+    "setting_write_failed": {
+      "message": "The heat pump did not accept the change. The value is unchanged."
+    },
+    "setting_not_confirmed": {
+      "message": "The heat pump did not report the new value back. The state shows what it reports."
     }
   },
   "device": {

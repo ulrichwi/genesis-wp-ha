@@ -7,7 +7,11 @@
     "step": {
       "init": {
         "data": {
-          "buffer_reference_offset": "Puffer-Referenzoffset"
+          "buffer_reference_offset": "Puffer-Referenzoffset",
+          "allow_settings_write": "Ändern von Reglereinstellungen erlauben"
+        },
+        "data_description": {
+          "allow_settings_write": "Fügt drei Zahlen-Entitäten hinzu, die den Raum-Sollwert von Heizkreis 1 sowie die Start- und Stopptemperatur des Warmwassers an der Wärmepumpe ändern. Standardmäßig aus: Ist die Option aus, schreibt Home Assistant nie auf die Wärmepumpe. Die Warmwasserwerte kann der Regler ignorieren, solange sein Warmwasser-Modus nicht „Normal“ ist. Die Starttemperatur muss mindestens 5 K unter der Stopptemperatur bleiben: erst die Stopptemperatur erhöhen, dann die Starttemperatur."
         }
       }
     }
@@ -70,6 +74,40 @@
       "derived_last_run_length": {
         "name": "Letzte Laufdauer"
       }
+    },
+    "number": {
+      "room_set_point": {
+        "name": "Raumtemperatur-Sollwert (Heizkreis 1)"
+      },
+      "hot_water_start_temperature": {
+        "name": "Warmwasser-Einschalttemperatur"
+      },
+      "hot_water_stop_temperature": {
+        "name": "Warmwasser-Ausschalttemperatur"
+      }
+    }
+  },
+  "exceptions": {
+    "setting_not_writable": {
+      "message": "Diese Einstellung kann nicht geändert werden."
+    },
+    "setting_partner_unknown": {
+      "message": "Ein- und Ausschalttemperatur des Warmwassers wurden noch nicht beide gelesen. Versuche es nach der nächsten Aktualisierung erneut."
+    },
+    "setting_not_a_number": {
+      "message": "Gib eine Zahl ein."
+    },
+    "setting_step": {
+      "message": "Verwende Schritte von {step} K."
+    },
+    "setting_out_of_range": {
+      "message": "Der Wert muss zwischen {minimum} und {maximum} °C liegen."
+    },
+    "setting_write_failed": {
+      "message": "Die Wärmepumpe hat die Änderung nicht angenommen. Der Wert bleibt unverändert."
+    },
+    "setting_not_confirmed": {
+      "message": "Die Wärmepumpe hat den neuen Wert nicht zurückgemeldet. Der Zustand zeigt, was sie meldet."
     }
   }
 }
