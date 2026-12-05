@@ -39,6 +39,7 @@ Not relevant: other languages and frameworks, build toolchains for the frontend 
 
 ## Scope of search and reading
 
+- Read `docs/ai-analysis/` before re-analyzing the related repositories, Home Assistant or the merges. Check its recorded SHAs first and refresh only the affected analysis when source code changes.
 - Exclude from searches: `.venv/`, `worktrees/`, `scratchpad/`, `__pycache__/`, `.git/`, `.claude/skills/` (except `publish/`), `.claude/agents/`.
 - Integration code: `custom_components/genesis_wp/`; tests: `tests/`; gate and merge tooling: `scripts/`, `openbrain-client.yaml`. Start there instead of scanning the whole tree.
 - Read whole files when they are directly affected (including callers, callees, tests); use `view_range` or grep for large unrelated files such as translations and frontend bundles.
