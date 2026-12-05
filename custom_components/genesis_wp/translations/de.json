@@ -11,7 +11,16 @@
           "allow_settings_write": "Ändern von Reglereinstellungen erlauben"
         },
         "data_description": {
-          "allow_settings_write": "Fügt drei Zahlen-Entitäten hinzu, die den Raum-Sollwert von Heizkreis 1 sowie die Start- und Stopptemperatur des Warmwassers an der Wärmepumpe ändern. Standardmäßig aus: Ist die Option aus, schreibt Home Assistant nie auf die Wärmepumpe. Die Warmwasserwerte kann der Regler ignorieren, solange sein Warmwasser-Modus nicht „Normal“ ist. Die Starttemperatur muss mindestens 5 K unter der Stopptemperatur bleiben: erst die Stopptemperatur erhöhen, dann die Starttemperatur."
+          "allow_settings_write": "Öffnet einen zweiten Schritt, in dem du einzelne Reglereinstellungen zur Änderung auswählen kannst. Nur Aufrufe angemeldeter Benutzer werden akzeptiert; Aufrufe durch Automationen werden abgelehnt. Schnelle Änderungen werden 0,5 Sekunden verzögert zusammengefasst. Diese Integration wird ohne Gewährleistung bereitgestellt. Du bist für Schäden durch Schreibzugriffe verantwortlich; diese können den nichtflüchtigen Speicher des Reglers abnutzen. Standardmäßig aus: Ist die Option aus, schreibt Home Assistant nie auf die Wärmepumpe."
+        }
+      },
+      "write_access": {
+        "title": "Schreibzugriff",
+        "description": "Wähle die einzelnen Einstellungen aus, die dieser Eintrag ändern darf. Wenn alle Optionen ausgeschaltet bleiben, ist die Wärmepumpe weiterhin schreibgeschützt.",
+        "data": {
+          "write_room_set_point": "Raum-Sollwert (Heizkreis 1)",
+          "write_hot_water_start_temperature": "Warmwasser-Starttemperatur",
+          "write_hot_water_stop_temperature": "Warmwasser-Stopptemperatur"
         }
       }
     }
@@ -76,14 +85,16 @@
       }
     },
     "number": {
-      "room_set_point": {
-        "name": "Raumtemperatur-Sollwert (Heizkreis 1)"
-      },
       "hot_water_start_temperature": {
         "name": "Warmwasser-Einschalttemperatur"
       },
       "hot_water_stop_temperature": {
         "name": "Warmwasser-Ausschalttemperatur"
+      }
+    },
+    "climate": {
+      "room_set_point": {
+        "name": "Raumtemperatur-Sollwert (Heizkreis 1)"
       }
     }
   },
@@ -103,11 +114,17 @@
     "setting_out_of_range": {
       "message": "Der Wert muss zwischen {minimum} und {maximum} °C liegen."
     },
+    "setting_write_limit": {
+      "message": "Der Schreibschutz des Reglers verhindert diese Änderung. Bitte versuche es später erneut."
+    },
     "setting_write_failed": {
       "message": "Die Wärmepumpe hat die Änderung nicht angenommen. Der Wert bleibt unverändert."
     },
     "setting_not_confirmed": {
       "message": "Die Wärmepumpe hat den neuen Wert nicht zurückgemeldet. Der Zustand zeigt, was sie meldet."
+    },
+    "setting_write_user_required": {
+      "message": "Nur angemeldete Benutzer dürfen Reglereinstellungen ändern; Aufrufe durch Automationen werden abgelehnt."
     }
   }
 }

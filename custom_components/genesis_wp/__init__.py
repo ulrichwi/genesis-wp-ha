@@ -3,11 +3,14 @@ import asyncio
 import logging
 import math
 import time
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from genesis_wp import GenesisWriteLimitError
 from genesis_wp import ThermiaException
 from genesis_wp import ThermiaGenesis
+from genesis_wp import WriteHistory
 from genesis_wp import const as genesis_const
 from genesis_wp import register_category
 from genesis_wp import register_role
@@ -88,21 +91,38 @@ from .const import MODE_EMULATED
 from .balance import DailyHeat
 from .buffer_use import BufferUseEvaluator, CURVE_INPUTS, PHASE_INPUTS
 from .cycles import RunTracker
+from .settings_write import HOT_WATER_START
+from .settings_write import HOT_WATER_STOP
+from .settings_write import ROOM_SET_POINT
+from .settings_write import SETTING_OPTION_KEYS
 from .settings_write import SettingRejected
 from .settings_write import WRITABLE_SETTINGS
+from .settings_write import WRITE_DEBOUNCE_SECONDS
+from .settings_write import selected_settings
 from .settings_write import validate as validate_setting
+
 POWER_OUTPUT = genesis_const.ATTR_INPUT_CURRENT_POWER_OUTPUT
 COMPRESSOR_SIGNAL = genesis_const.ATTR_DINPUT_COMPRESSOR_CONTROL_SIGNAL
 OPERATING_MODE = genesis_const.ATTR_INPUT_FIRST_PRIORITISED_DEMAND
 
-# Read platforms always; the write platform (number) is forwarded only with the opt-in (WRITE_PLATFORMS).
+# Read platforms are always forwarded; writable platforms require the explicit setting opt-in.
 PLATFORMS = ["sensor", "binary_sensor"]
-WRITE_PLATFORMS = ["number"]
 
 
 def entry_platforms(entry: ConfigEntry) -> list[str]:
-    """The platforms to forward for ``entry``: the write platform only with the explicit opt-in."""
-    return [*PLATFORMS, *WRITE_PLATFORMS] if entry.options.get(CONF_ALLOW_SETTINGS_WRITE) is True else list(PLATFORMS)
+    """Forward write entities only when the global option and a setting are enabled."""
+    selected = selected_settings(entry.data[CONF_MODEL], entry.options)
+    if (
+        entry.options.get(CONF_ALLOW_SETTINGS_WRITE) is True
+        and selected
+    ):
+        platforms = list(PLATFORMS)
+        if ROOM_SET_POINT in selected:
+            platforms.append("climate")
+        if selected & {HOT_WATER_START, HOT_WATER_STOP}:
+            platforms.append("number")
+        return platforms
+    return list(PLATFORMS)
 
 
 SCAN_INTERVAL = timedelta(seconds=30)
@@ -144,7 +164,12 @@ def capability_overrides(options) -> dict[str, str]:
     """The entry's module choices as library overrides; anything this library version rejects is dropped."""
     overrides = {}
     for name, state in options.items():
-        if name == BUFFER_REFERENCE_OFFSET or name == CONF_ALLOW_SETTINGS_WRITE or name in HC2_RETURN_DEFAULTS:
+        if (
+            name == BUFFER_REFERENCE_OFFSET
+            or name == CONF_ALLOW_SETTINGS_WRITE
+            or name in HC2_RETURN_DEFAULTS
+            or name in SETTING_OPTION_KEYS
+        ):
             continue
         if name in CAPABILITY_NAMES and state in (PRESENT, ABSENT):
             overrides[name] = state
@@ -153,8 +178,23 @@ def capability_overrides(options) -> dict[str, str]:
     return overrides
 
 
-def create_client(data, overrides=None, seen=None, allow_writes=False) -> ThermiaGenesis:
-    """Build the library client for a config entry's data; read-only unless ``allow_writes`` (the opt-in)."""
+def create_client(
+    data,
+    overrides=None,
+    seen=None,
+    allow_writes=False,
+    write_history: WriteHistory | None = None,
+    writable_registers: frozenset[str] | None = None,
+) -> ThermiaGenesis:
+    """Build the library client; write access requires selected registers and a per-entry history."""
+    write_options = {}
+    if allow_writes:
+        if write_history is None or not writable_registers:
+            raise ValueError("write-enabled clients require enabled registers and a per-entry write history")
+        write_options = {
+            "writable_registers": writable_registers,
+            "write_history": write_history,
+        }
     return ThermiaGenesis(
         data[CONF_HOST],
         port=data[CONF_PORT],
@@ -163,23 +203,37 @@ def create_client(data, overrides=None, seen=None, allow_writes=False) -> Thermi
         read_only=not allow_writes,
         capability_overrides=overrides,
         capabilities_seen=seen,
+        **write_options,
     )
 
 
-def create_entry_client(entry: ConfigEntry, connection) -> ThermiaGenesis:
+def create_entry_client(entry: ConfigEntry, connection, write_history: WriteHistory) -> ThermiaGenesis:
     """The entry's client, seeded with the modules seen running before (issue-8).
 
     A stored name this library version rejects drops the whole seed with a warning: detection
-    starts over rather than failing setup. Only the entry's explicit opt-in lifts read-only.
+    starts over rather than failing setup. Only explicitly selected settings lift read-only.
     """
     overrides = capability_overrides(entry.options)
     seen = entry.data.get(CONF_CAPABILITIES_SEEN) or None
-    allow_writes = entry.options.get(CONF_ALLOW_SETTINGS_WRITE) is True
+    writable_registers = (
+        selected_settings(entry.data[CONF_MODEL], entry.options)
+        if entry.options.get(CONF_ALLOW_SETTINGS_WRITE) is True
+        else frozenset()
+    )
+    allow_writes = bool(writable_registers)
     try:
-        return create_client(connection, overrides, seen, allow_writes)
+        return create_client(
+            connection, overrides, seen, allow_writes, write_history, writable_registers or None
+        )
     except ValueError as error:
         _LOGGER.warning("Ignoring stored capabilities seen running: %s", error)
-        return create_client(connection, overrides, allow_writes=allow_writes)
+        return create_client(
+            connection,
+            overrides,
+            allow_writes=allow_writes,
+            write_history=write_history,
+            writable_registers=writable_registers or None,
+        )
 
 
 # DHF-REQ: genesis-wp-ha/requirement-35
@@ -410,6 +464,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry):
     hass.data[DATA_RUN_STORES].pop(entry.entry_id, None)
     await buffer_phase_store(hass, entry.entry_id).async_remove()
     hass.data[DATA_BUFFER_STORES].pop(entry.entry_id, None)
+    hass.data.get(DATA_WRITE_HISTORIES, {}).pop(entry.entry_id, None)
 
 
 # DHF-REQ: genesis-wp-ha/requirement-26
@@ -426,6 +481,15 @@ def flow_calibration_store(hass: HomeAssistant, entry_id: str) -> Store:
 COMPRESSOR_RUN_SAVE_DELAY = 30  # [s]
 DATA_RUN_STORES = f"{DOMAIN}_compressor_run_stores"
 DATA_BUFFER_STORES = f"{DOMAIN}_buffer_phase_stores"
+DATA_WRITE_HISTORIES = f"{DOMAIN}_write_histories"
+
+
+def write_history_for_entry(hass: HomeAssistant, entry_id: str) -> WriteHistory:
+    """Return the write counters shared by this config entry's client reloads."""
+    histories = hass.data.setdefault(DATA_WRITE_HISTORIES, {})
+    if entry_id not in histories:
+        histories[entry_id] = WriteHistory()
+    return histories[entry_id]
 
 
 # DHF-REQ: genesis-wp-ha/requirement-28 genesis-wp-ha/requirement-30
@@ -556,6 +620,15 @@ def flow_registers(loop) -> list[str]:
                         ATTR_INPUT_COMPRESSOR_SPEED_RPM) if r]
 
 
+@dataclass
+class _PendingSettingWrite:
+    value: float
+    changed: asyncio.Event
+    task: asyncio.Task[None] | None = None
+    writing: bool = False
+    stop_after_write: bool = False
+
+
 class GenesisDataUpdateCoordinator(DataUpdateCoordinator):
     """Fetches the registers the entities of one heat pump subscribed to."""
 
@@ -565,7 +638,7 @@ class GenesisDataUpdateCoordinator(DataUpdateCoordinator):
 
         ``store`` keeps the flow calibrations across restarts, ``calibrations`` is its loaded content.
         """
-        self.thermia = create_entry_client(entry, connection)
+        self.thermia = create_entry_client(entry, connection, write_history_for_entry(hass, entry.entry_id))
         self.emulator = emulator
         self.kind = entry.data[CONF_MODEL]
         self.entry_id = entry.entry_id
@@ -577,6 +650,7 @@ class GenesisDataUpdateCoordinator(DataUpdateCoordinator):
         self.excluded: frozenset[str] = frozenset()
         self.platforms: list[str] = list(PLATFORMS)
         self._write_lock = asyncio.Lock()
+        self._pending_setting_writes: dict[str, _PendingSettingWrite] = {}
         self._reload_scheduled = False
         # Device registry ID of the heat pump, the parent of the category devices; set during setup.
         self.device_id: str | None = None
@@ -723,7 +797,8 @@ class GenesisDataUpdateCoordinator(DataUpdateCoordinator):
             self._run_store.async_delay_save(self.run_tracker.daily.as_dict)
 
     async def async_close(self):
-        """Close the client, then stop the entry's emulator if it has one."""
+        """Stop pending writes, close the client, then stop the entry's emulator."""
+        await self._async_stop_pending_setting_writes()
         await self.thermia.close()
         if self.emulator is not None:
             await self.emulator.stop()
@@ -800,7 +875,27 @@ class GenesisDataUpdateCoordinator(DataUpdateCoordinator):
 
     async def async_shutdown(self):
         self.cancel_buffer_rollover()
+        await self._async_stop_pending_setting_writes()
         await super().async_shutdown()
+
+    async def _async_stop_pending_setting_writes(self):
+        """Cancel debouncing writes and wait for any write already sent to finish."""
+        pending = tuple(self._pending_setting_writes.values())
+        in_flight = []
+        for write in pending:
+            if write.task is None:
+                continue
+            if write.writing:
+                write.stop_after_write = True
+                write.changed.clear()
+                in_flight.append(write.task)
+            else:
+                write.task.cancel()
+        if in_flight:
+            try:
+                await asyncio.gather(*in_flight)
+            except HomeAssistantError as error:
+                _LOGGER.warning("Pending setting write failed during shutdown (%s)", type(error).__name__)
 
     @callback
     def _reset_buffer_day(self, boundary):
@@ -967,6 +1062,43 @@ class GenesisDataUpdateCoordinator(DataUpdateCoordinator):
         partner = WRITABLE_SETTINGS[register].partner
         return self.data[partner] if partner is not None and self.has_value(partner) else None
 
+    async def async_request_write_setting(self, register, value) -> None:
+        """Debounce user setting changes and await the final write result."""
+        pending = self._pending_setting_writes.get(register)
+        if pending is None:
+            pending = _PendingSettingWrite(value, asyncio.Event())
+            pending.task = self.hass.async_create_task(
+                self._async_flush_setting_write(register, pending)
+            )
+            self._pending_setting_writes[register] = pending
+        else:
+            pending.value = value
+            pending.changed.set()
+        assert pending.task is not None
+        await asyncio.shield(pending.task)
+
+    async def _async_flush_setting_write(self, register, pending: _PendingSettingWrite) -> None:
+        """Write the last requested value after the debounce window."""
+        try:
+            while True:
+                pending.changed.clear()
+                try:
+                    await asyncio.wait_for(
+                        pending.changed.wait(), timeout=WRITE_DEBOUNCE_SECONDS
+                    )
+                except TimeoutError:
+                    pass
+                if pending.changed.is_set():
+                    continue
+                pending.writing = True
+                await self.async_write_setting(register, pending.value)
+                pending.writing = False
+                if pending.stop_after_write or not pending.changed.is_set():
+                    return
+        finally:
+            if self._pending_setting_writes.get(register) is pending:
+                self._pending_setting_writes.pop(register)
+
     async def async_write_setting(self, register, value) -> None:
         """Change one whitelisted setting: validate, send one write, confirm by reading it back.
 
@@ -987,6 +1119,11 @@ class GenesisDataUpdateCoordinator(DataUpdateCoordinator):
                 return
             try:
                 await self.thermia.async_set(register, value)
+            except GenesisWriteLimitError:
+                _LOGGER.warning("Setting %s refused by the library write limit", register)
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN, translation_key="setting_write_limit",
+                ) from None
             except ThermiaException as error:
                 # The library's message is host-free, but the class name says enough here.
                 _LOGGER.error("Writing setting %s failed (%s)", register, type(error).__name__)

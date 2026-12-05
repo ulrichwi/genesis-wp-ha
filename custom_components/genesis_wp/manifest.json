@@ -16,7 +16,7 @@
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/ulrichwi/thermiagenesis/issues",
   "requirements": [
-    "genesis-wp[emulator]@git+https://github.com/david-aggeler/genesis-wp@05c86610ffa1a452baba97e45a52cc728d9f7277"
+    "genesis-wp[emulator]@git+https://github.com/ulrichwi/pythermiagenesis17@582a8ee613036f036ce53e1b3c378a4865f27562"
   ],
   "version": "0.4.2.403"
 }

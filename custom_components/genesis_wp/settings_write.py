@@ -1,14 +1,16 @@
 """The only settings the integration may change on the heat pump, and their limits.
 
-The whitelist is fixed: the number platform and the coordinator's write method both refuse
-anything else. The limits are those of the manufacturer's app; neither the register lists nor
-the library carry them.
+The whitelist is fixed: the climate and number platforms and the coordinator's write method
+refuse anything else. The limits are those of the manufacturer's app; neither the register lists
+nor the library carry them.
 """
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
 
+from genesis_wp import RECOMMENDED_WRITABLE_REGISTERS
 from genesis_wp import const as genesis_const
 
 ROOM_SET_POINT = genesis_const.ATTR_HOLDING_COMFORT_WHEEL_SETTING
@@ -20,6 +22,7 @@ HOT_WATER_GAP = 5.0  # [K] the stop temperature stays at least this far above th
 HOT_WATER_START_MIN = 25.0  # [degC]
 HOT_WATER_STOP_MIN = 30.0  # [degC]
 HOT_WATER_STOP_MAX = 65.0  # [degC]
+WRITE_DEBOUNCE_SECONDS = 0.5  # [s]
 
 
 @dataclass(frozen=True)
@@ -35,6 +38,27 @@ WRITABLE_SETTINGS = {
     HOT_WATER_START: WritableSetting("hot_water_start_temperature", partner=HOT_WATER_STOP),
     HOT_WATER_STOP: WritableSetting("hot_water_stop_temperature", partner=HOT_WATER_START),
 }
+SETTING_OPTION_KEYS = frozenset(f"write_{setting.key}" for setting in WRITABLE_SETTINGS.values())
+
+
+def setting_option_key(register: str) -> str:
+    """Option key for enabling one writable setting."""
+    return f"write_{WRITABLE_SETTINGS[register].key}"
+
+
+def settings_for_model(model: str) -> tuple[str, ...]:
+    """The integration settings recommended for ``model`` by the library."""
+    recommended = RECOMMENDED_WRITABLE_REGISTERS.get(model, frozenset())
+    return tuple(register for register in WRITABLE_SETTINGS if register in recommended)
+
+
+def selected_settings(model: str, options: Mapping[str, object]) -> frozenset[str]:
+    """Settings explicitly enabled in the options flow and recommended for ``model``."""
+    return frozenset(
+        register
+        for register in settings_for_model(model)
+        if options.get(setting_option_key(register)) is True
+    )
 
 
 def bounds(register: str, partner_value: float | None) -> tuple[float, float]:
