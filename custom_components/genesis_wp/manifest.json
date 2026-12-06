@@ -1,6 +1,9 @@
 {
   "domain": "genesis_wp",
   "name": "Genesis WP",
+  "categories": [
+    "climate.heat_pumps_air_conditioning"
+  ],
   "after_dependencies": [
     "frontend",
     "http",
@@ -9,6 +12,9 @@
   "codeowners": [
     "@ulrichwi",
     "@david-aggeler"
+  ],
+  "connectivity": [
+    "modbus"
   ],
   "config_flow": true,
   "dependencies": [],
