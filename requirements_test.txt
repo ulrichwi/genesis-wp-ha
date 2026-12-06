@@ -5,6 +5,6 @@ pytest-homeassistant-custom-component==0.13.371
 # MIT; the card render check requires Node.js even when the host has no node.
 nodejs-wheel-binaries==24.19.0
 # Same library commit the integration pins; the emulator extra brings the pymodbus server.
-genesis-wp[emulator] @ git+https://github.com/ulrichwi/pythermiagenesis17@582a8ee613036f036ce53e1b3c378a4865f27562
+genesis-wp[emulator] @ git+https://github.com/ulrichwi/pythermiagenesis17@ff8e356d90c6ab270b3a0c8d1a00df742e0b2c52
 modbus-connection[pymodbus]==4.12.3
 pymodbus==3.13.1
