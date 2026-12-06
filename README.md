@@ -1,7 +1,9 @@
 # Genesis WP
 
+<!-- ha-marketplace:exclude-start -->
 [![License][license-shield]](LICENSE)
 [![hacs][hacsbadge]][hacs]
+<!-- ha-marketplace:exclude-end -->
 
 A custom component for [Home Assistant](https://home-assistant.io/), domain `genesis_wp`, for heat pumps built on the Thermia Genesis controller platform. They are reached over Modbus TCP. The first target is the Stiebel Eltron WPE-I 07.1 Plus, which has an internal WPM-G controller.
 
@@ -9,6 +11,7 @@ It is built on the [pythermiagenesis17](https://github.com/ulrichwi/pythermiagen
 
 > **Status: in development, not released.** The integration is read-only by default. Up to three writable entities (one `climate` and two `number` entities) are available only after the explicit write opt-in (see *Changing settings*).
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
 HACS custom repository, once a release is tagged:
@@ -18,6 +21,7 @@ HACS custom repository, once a release is tagged:
 3. Go to *Settings → Devices & services → Add integration* and search for **Genesis WP**.
 
 Manual install: copy `custom_components/genesis_wp/` into your Home Assistant `custom_components/` folder and restart.
+<!-- ha-marketplace:exclude-end -->
 
 ## Configuration is done in the UI
 
