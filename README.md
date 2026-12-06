@@ -11,14 +11,16 @@ A custom component for [Home Assistant](https://home-assistant.io/), domain `gen
 >
 > It uses the same domain `genesis_wp` as David's integration, so only one of the two can be installed at a time; installing one replaces the other. It can be installed alongside the upstream `thermiagenesis` integration. Not affiliated with or endorsed by Stiebel Eltron or Thermia; product names only describe compatibility.
 
-> **Status: first release `v0.5.0`, tested against the emulator; verification on a real plant is pending.** The integration is read-only by default. Up to three writable entities (one `climate` and two `number` entities) are available only after the explicit write opt-in (see *Changing settings*).
+> **Status: tested against the emulator and on a real Stiebel Eltron WPE-I 07.1 Plus (reads and writes).** The integration is read-only by default. Up to two writable `climate` entities (room set point; hot water start and stop) are available only after the explicit write opt-in (see *Changing settings*).
 
 <!-- ha-marketplace:exclude-start -->
 ## Installation
 
 HACS custom repository:
 
-1. In HACS, add `https://github.com/ulrichwi/genesis-wp-ha` as a custom repository of type *Integration*.
+[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ulrichwi&repository=genesis-wp-ha&category=integration)
+
+1. Use the button above, or in HACS add `https://github.com/ulrichwi/genesis-wp-ha` as a custom repository of type *Integration*. HACS search may only show David's integration of the same name; the button opens this fork directly.
 2. Install **Genesis WP (Stiebel WPE-I fork)** and restart Home Assistant. Home Assistant installs the pinned `genesis-wp` library itself.
 3. Go to *Settings → Devices & services → Add integration* and search for **Genesis WP**.
 
@@ -40,18 +42,21 @@ An emulator on another machine also works: run `genesis-wp-emulator --host 0.0.0
 
 ## Changing settings (opt-in, off by default)
 
-The integration is read-only until you switch on *Configure → Allow changing controller settings*. A second step lets you select which settings to expose as a `climate` or `number` entity (category *Configuration*). The room set point is a climate entity with a fixed heating mode; hot water start and stop temperatures remain number entities. Unselected settings stay read-only; switching the global option off removes all write entities and makes the integration read-only again. Use Home Assistant's standard `climate.set_temperature` and `number.set_value` services; there are no integration-specific write services or other writable entities.
+The integration is read-only until you switch on *Configure → Allow changing controller settings*. A second step lets you select which settings to change. They appear as thermostat (`climate`) entities: the room set point with a fixed heating mode, and *Start and stop temperature* on the hot water device with a two-handle range control. Both are regular entities (no *Configuration* category), so they show on the device page and can be added to dashboards; in the Genesis WP panel the changeable values sit in the section's head card with a pencil icon and open the thermostat. Unselected settings stay read-only; switching the global option off removes all write entities and makes the integration read-only again. Use Home Assistant's standard `climate.set_temperature` service (`temperature`, or `target_temp_low` and `target_temp_high` together for hot water); there are no integration-specific write services or other writable entities.
 
-| Entity | Range | Step |
+| Setting | Range | Step |
 |---|---|---|
 | Room set point (heating circuit 1; fixed heat mode) | 10.0 to 30.0 °C | 0.5 K |
-| Hot water start temperature | 25.0 °C up to 5 K below the stop temperature | 0.5 K |
-| Hot water stop temperature | 5 K above the start temperature (at least 30.0 °C) up to 65.0 °C | 0.5 K |
+| Hot water start temperature (low handle) | 25.0 °C up to 5 K below the stop temperature | 0.5 K |
+| Hot water stop temperature (high handle) | 5 K above the start temperature (at least 30.0 °C) up to 65.0 °C | 0.5 K |
 
-- The ranges are those of the manufacturer's app. A value outside them, or one that breaks the 5 K rule, is refused before anything is sent. To move both hot water values up, raise the stop temperature first, then the start temperature; to move them down, lower the start temperature first.
-- A change sends one write, reads the register back, and keeps the old state if the heat pump did not take the value.
+- The room thermostat shows the room temperature of an optional temperature sensor chosen in the same step (for example an averaged room sensor); without one it shows the heat pump's room sensor if fitted. The hot water thermostat shows the weighted hot water temperature.
+
+- The ranges are those of the manufacturer's app. A value outside them, or one that breaks the 5 K rule, is refused before anything is sent. When both hot water values change, the integration writes them in an order that keeps the 5 K rule at every step.
+- A change writes only the values that changed, reads each register back, and keeps the old state if the heat pump did not take the value. A refused change sets the control back to the heat pump's value.
+- At most one write per setting per second and at most 100 writes in total in 24 hours are sent, to protect the controller's non-volatile memory; further changes are refused with a message and the control returns to the heat pump's value.
 - The controller may ignore the hot water values unless its hot water mode is *Normal*; the integration cannot read that mode.
-- The hot water entities exist only if the hot water module is present.
+- The hot water thermostat exists only if the hot water module is present.
 - Writes require a signed-in user; service calls without a user ID, including automations, are refused. Rapid changes are debounced for 0.5 seconds so only the final value in a burst is sent.
 - Try this first on an **Emulated heat pump** entry. The integration is provided without warranty; you are responsible for damage caused by writes. Writes can wear the controller's non-volatile memory. Writing to a real plant is at your own risk.
 

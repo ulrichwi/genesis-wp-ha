@@ -23,6 +23,9 @@ HOT_WATER_START_MIN = 25.0  # [degC]
 HOT_WATER_STOP_MIN = 30.0  # [degC]
 HOT_WATER_STOP_MAX = 65.0  # [degC]
 WRITE_DEBOUNCE_SECONDS = 0.5  # [s]
+# The guard bounds wear of the controller's non-volatile memory, not how fast a user corrects a value.
+WRITE_MIN_INTERVAL_SECONDS = 1.0  # [s] between two writes of the same setting
+WRITE_MAX_PER_DAY = 100  # writes in any rolling 24 hours
 
 
 @dataclass(frozen=True)

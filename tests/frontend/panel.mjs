@@ -301,6 +301,23 @@ p.route={path:'/genesis-wp'}; assert.match(html(),/data-tile=/);
  assert.match(card.shadowRoot.innerHTML, /2 entities disabled \u2014 enable them in Settings \u2192 Entities/);
 }
 
+// Opt-in write entities: rows of the registers they change open the control and stay in the head card.
+{
+ const [c,[did]]=order.flatMap(c=>{const d=device(c);return d?[[c,d]]:[];}).find(([,[did]])=>Object.entries(hass.entities).some(([id,e])=>e.device_id===did&&!e.disabled_by&&/^holding_/.test(hass.states[id]?.attributes.register||'')));
+ const [sensorId]=Object.entries(hass.entities).find(([id,e])=>e.device_id===did&&!e.disabled_by&&/^holding_/.test(hass.states[id]?.attributes.register||''));
+ const register=hass.states[sensorId].attributes.register;
+ const control='climate.test_control';
+ const view=new Panel();
+ view.route={path:'/genesis-wp/'+c};
+ view.hass={...hass,entities:{...hass.entities,[control]:{device_id:did}},states:{...hass.states,[control]:{state:'heat',attributes:{controls:[register]}}}};
+ const [head,groups]=view.shadowRoot.innerHTML.split('<div class="groups">');
+ assert.match(head,new RegExp(`class="reading key control" data-entity="${control.replace('.','\\.')}"[^>]*><span class="label"[^>]*>[^<]*<ha-icon icon="mdi:pencil">`));
+ assert.ok(!groups.includes(`data-entity="${control}"`),'not repeated in the collapsed settings');
+ assert.ok(!view.shadowRoot.innerHTML.includes(`data-entity="${sensorId}"`),'the row opens the control, not the sensor');
+ view.hass={...hass,entities:{...hass.entities,[control]:{device_id:did,disabled_by:'user'}},states:{...hass.states,[control]:{state:'heat',attributes:{controls:[register]}}}};
+ assert.ok(!view.shadowRoot.innerHTML.includes(control),'a disabled control is ignored');
+}
+
 // DHF-TEST: genesis-wp-ha/requirement-35 genesis-wp-ha/ac-197
 {
  globalThis.preUpgrade = {panel: {}, hass, narrow: false, route: {prefix: '/genesis-wp', path: '/genesis-wp'}};

@@ -125,7 +125,7 @@
           "allow_settings_write": "Allow changing controller settings"
         },
         "data_description": {
-          "allow_settings_write": "Opens a second step where you choose which controller settings can be changed. Only signed-in user calls are accepted; automation calls are refused. Rapid changes are debounced for 0.5 seconds. This integration is provided without warranty. You are responsible for damage caused by writes; writes can wear the controller's non-volatile memory. Off by default: with it off, Home Assistant never writes to the heat pump."
+          "allow_settings_write": "Opens a second step where you choose which controller settings can be changed. Only signed-in user calls are accepted; automation calls are refused. Rapid changes are debounced for 0.5 seconds; a setting is written at most once per second and at most 100 writes are sent in 24 hours. This integration is provided without warranty. You are responsible for damage caused by writes; writes can wear the controller's non-volatile memory. Off by default: with it off, Home Assistant never writes to the heat pump."
         }
       },
       "write_access": {
@@ -134,7 +134,11 @@
         "data": {
           "write_room_set_point": "Room set point (heating circuit 1)",
           "write_hot_water_start_temperature": "Hot water start temperature",
-          "write_hot_water_stop_temperature": "Hot water stop temperature"
+          "write_hot_water_stop_temperature": "Hot water stop temperature",
+          "room_temperature_entity": "Room temperature sensor"
+        },
+        "data_description": {
+          "room_temperature_entity": "Optional. Shown as the current temperature of the room set point. Without it, the controller's room sensor (T34) is used if fitted."
         }
       },
       "absent_modules": {
@@ -226,17 +230,12 @@
         "name": "Last run length"
       }
     },
-    "number": {
-      "hot_water_start_temperature": {
-        "name": "Hot water start temperature"
-      },
-      "hot_water_stop_temperature": {
-        "name": "Hot water stop temperature"
-      }
-    },
     "climate": {
       "room_set_point": {
         "name": "Room set point (heating circuit 1)"
+      },
+      "hot_water": {
+        "name": "Start and stop temperature"
       }
     }
   },

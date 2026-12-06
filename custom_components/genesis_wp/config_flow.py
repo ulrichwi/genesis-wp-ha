@@ -21,6 +21,8 @@ from homeassistant.const import CONF_HOST
 from homeassistant.const import CONF_PORT
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import section
+from homeassistant.helpers.selector import EntitySelector
+from homeassistant.helpers.selector import EntitySelectorConfig
 from homeassistant.helpers.selector import NumberSelector
 from homeassistant.helpers.selector import NumberSelectorConfig
 from homeassistant.helpers.selector import NumberSelectorMode
@@ -37,6 +39,7 @@ from .const import CONF_CAPABILITIES
 from .const import CONF_MODE
 from .const import CONF_MODEL
 from .const import CONF_PROFILE
+from .const import CONF_ROOM_TEMPERATURE_ENTITY
 from .const import CONF_UNIT
 from .const import DEFAULT_MODEL
 from .const import DEFAULT_PORT
@@ -48,6 +51,7 @@ from .const import MODE_EMULATED
 from .const import MODULE_AUTOMATIC
 from .const import MODULE_INSTALLED
 from .const import MODULE_NOT_INSTALLED
+from .settings_write import ROOM_SET_POINT
 from .settings_write import setting_option_key
 from .settings_write import settings_for_model
 
@@ -436,18 +440,27 @@ class GenesisOptionsFlow(config_entries.OptionsFlowWithReload):
                 for register in registers
                 if user_input.get(setting_option_key(register)) is True
             })
+            room_sensor = user_input.get(CONF_ROOM_TEMPERATURE_ENTITY)
+            if room_sensor and self._options.get(setting_option_key(ROOM_SET_POINT)) is True:
+                self._options[CONF_ROOM_TEMPERATURE_ENTITY] = room_sensor
             if self._show_absent_modules:
                 return await self.async_step_absent_modules()
             return self.async_create_entry(data=self._options)
 
-        schema = vol.Schema({
+        options = self.config_entry.options
+        fields = {
             vol.Required(
                 setting_option_key(register),
-                default=self.config_entry.options.get(setting_option_key(register)) is True,
+                default=options.get(setting_option_key(register)) is True,
             ): bool
             for register in registers
-        })
-        return self.async_show_form(step_id="write_access", data_schema=schema)
+        }
+        if ROOM_SET_POINT in registers:
+            # Shown as the room climate's current temperature; without it the controller's T34 is used if fitted.
+            fields[vol.Optional(CONF_ROOM_TEMPERATURE_ENTITY, description={
+                "suggested_value": options.get(CONF_ROOM_TEMPERATURE_ENTITY),
+            })] = EntitySelector(EntitySelectorConfig(domain="sensor", device_class="temperature"))
+        return self.async_show_form(step_id="write_access", data_schema=vol.Schema(fields))
 
     async def async_step_absent_modules(self, user_input=None):
         """The modules detected as not installed and not set by the user."""
