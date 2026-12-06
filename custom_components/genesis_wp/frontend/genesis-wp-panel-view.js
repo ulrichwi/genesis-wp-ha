@@ -73,6 +73,7 @@ h2{margin:0 0 var(--ha-space-3);font-size:var(--ha-font-size-l);font-weight:var(
 .label{font-size:var(--ha-font-size-s);color:var(--secondary-text-color);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
 .value{font-size:var(--ha-font-size-l);font-weight:var(--ha-font-weight-medium);overflow-wrap:anywhere}
 .key .value{font-size:var(--ha-font-size-xl)}
+.control .label ha-icon{--mdc-icon-size:16px;margin-left:var(--ha-space-1,4px);color:var(--primary-color)}
 .heat .value{color:var(--state-climate-heat-color)}
 .cool .value{color:var(--state-climate-cool-color)}
 .state{font-size:var(--ha-font-size-s);color:var(--secondary-text-color);margin-top:var(--ha-space-2)}
@@ -153,12 +154,17 @@ export class GenesisWpPanel extends HTMLElement {
   const entry=entries.includes(this._entry)?this._entry:entries[0];
   const sections=SECTIONS.flatMap(category=>{const found=devices.find(([,d])=>(d.identifiers||[]).some(([dom,id])=>dom==='genesis_wp'&&id===`${entry}_${category}`));return found?[{category,id:found[0],device:found[1],icon:ICONS[category]}]:[];});
   const entities=Object.entries(this._hass.entities||{}).flatMap(([id,e])=>{const state=this._hass.states[id];return !e.disabled_by&&state?.attributes.register&&sections.some(s=>s.id===e.device_id)?[{id,state,register:state.attributes.register,deviceId:e.device_id}]:[];});
+  // Opt-in write entities name the registers they change; their rows open the control instead of the sensor.
+  this._controls={};
+  for(const [id,e] of Object.entries(this._hass.entities||{})){const controls=this._hass.states[id]?.attributes.controls;
+   if(!e.disabled_by&&Array.isArray(controls)&&sections.some(s=>s.id===e.device_id))for(const r of controls)this._controls[r]=id;}
   return {entries,entry,sections,entities};
  }
  _name(e){const d=this._hass.devices[e.deviceId];return shortLabel(this._hass,e.register,e.state.attributes.friendly_name||e.id,d?.name_by_user||d?.name);}
  _value(e){const s=e.state;if(['unavailable','unknown'].includes(s.state))return this._hass.localize?.(`state.default.${s.state}`)||s.state;
   return this._hass.formatEntityState?.(s)??[s.state,s.attributes.unit_of_measurement].filter(Boolean).join(' ');}
- _row(e,tone='',key=false,label){return `<div class="reading${key?' key':''}${tone?' '+tone:''}" data-entity="${esc(e.id)}" role="button" tabindex="0"><span class="label" title="${esc(e.state.attributes.friendly_name||e.id)}">${esc(label?this._t(label):this._name(e))}</span><span class="value">${esc(this._value(e))}</span></div>`;}
+ _row(e,tone='',key=false,label){const control=this._controls?.[e.register];
+  return `<div class="reading${key?' key':''}${tone?' '+tone:''}${control?' control':''}" data-entity="${esc(control||e.id)}" role="button" tabindex="0"><span class="label" title="${esc(e.state.attributes.friendly_name||e.id)}">${esc(label?this._t(label):this._name(e))}${control?'<ha-icon icon="mdi:pencil"></ha-icon>':''}</span><span class="value">${esc(this._value(e))}</span></div>`;}
  _keys(list,entities,key=false){return list.flatMap(([r,tone,label])=>{const e=entities.find(e=>e.register===r);return e?[this._row(e,tone,key,label)]:[];}).join('');}
  _sectionName(s){return s.device.name_by_user||this._t('section.'+s.category)||s.device.name||s.category;}
  // One-line section state: active alarms first, then the alarm count, then the value count.
@@ -187,13 +193,16 @@ export class GenesisWpPanel extends HTMLElement {
   const own=entities.filter(e=>e.deviceId===selected.id);
   const curves=['heating_system','additional_heating_circuits'].includes(selected.category)?own.filter(e=>Array.isArray(e.state.attributes.curve)):[];
   const rows=own.filter(e=>!curves.length||!curvePoint(e));const alarms=rows.filter(alarm);
+  // Changeable settings stay in view in the head card instead of the collapsed settings group.
+  const keyRegs=(KEYS[selected.category]||[]).map(([r])=>r);
+  const controlled=rows.filter(e=>this._controls?.[e.register]);
   // Derived values (requirement-26) are measurements too: estimated from input registers.
   const measured=e=>/^(input|derived)_/.test(e.register)&&e.state.attributes.unit_of_measurement;
   const groups=[['measurements',rows.filter(e=>!alarm(e)&&measured(e))],
    ['status',rows.filter(e=>!alarm(e)&&(e.register.startsWith('dinput_')||(e.register.startsWith('input_')&&!measured(e))))],
    ['alarms',alarms.filter(e=>e.state.state!=='off')],
-   ['settings',rows.filter(e=>!alarm(e)&&/^(holding|coil)_/.test(e.register))]];
-  const keys=this._keys(KEYS[selected.category]||[],entities,true);
+   ['settings',rows.filter(e=>!alarm(e)&&/^(holding|coil)_/.test(e.register)&&!controlled.includes(e))]];
+  const keys=this._keys(KEYS[selected.category]||[],entities,true)+controlled.filter(e=>!keyRegs.includes(e.register)).map(e=>this._row(e,'',true)).join('');
   const diagram=DIAGRAMS.includes(selected.category)?`<ha-card class="diagram"><div class="hint">${esc(this._t('scroll'))} \u2192</div><genesis-wp-device-card data-diagram="${selected.category}" data-entry="${esc(entry)}"></genesis-wp-device-card></ha-card>`:'';
   const head=`<ha-card class="keys"><h2>${esc(this._sectionName(selected))}</h2>${keys?`<div class="readings">${keys}</div>`:''}${this._state(own)}</ha-card>`;
   // An extra whose entity does not exist (not fitted, disabled) gets no attribute and is not drawn.

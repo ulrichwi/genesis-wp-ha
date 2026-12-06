@@ -11,7 +11,7 @@
           "allow_settings_write": "Ändern von Reglereinstellungen erlauben"
         },
         "data_description": {
-          "allow_settings_write": "Öffnet einen zweiten Schritt, in dem du einzelne Reglereinstellungen zur Änderung auswählen kannst. Nur Aufrufe angemeldeter Benutzer werden akzeptiert; Aufrufe durch Automationen werden abgelehnt. Schnelle Änderungen werden 0,5 Sekunden verzögert zusammengefasst. Diese Integration wird ohne Gewährleistung bereitgestellt. Du bist für Schäden durch Schreibzugriffe verantwortlich; diese können den nichtflüchtigen Speicher des Reglers abnutzen. Standardmäßig aus: Ist die Option aus, schreibt Home Assistant nie auf die Wärmepumpe."
+          "allow_settings_write": "Öffnet einen zweiten Schritt, in dem du einzelne Reglereinstellungen zur Änderung auswählen kannst. Nur Aufrufe angemeldeter Benutzer werden akzeptiert; Aufrufe durch Automationen werden abgelehnt. Schnelle Änderungen werden 0,5 Sekunden verzögert zusammengefasst; eine Einstellung wird höchstens einmal pro Sekunde geschrieben, insgesamt höchstens 100-mal in 24 Stunden. Diese Integration wird ohne Gewährleistung bereitgestellt. Du bist für Schäden durch Schreibzugriffe verantwortlich; diese können den nichtflüchtigen Speicher des Reglers abnutzen. Standardmäßig aus: Ist die Option aus, schreibt Home Assistant nie auf die Wärmepumpe."
         }
       },
       "write_access": {
@@ -20,7 +20,11 @@
         "data": {
           "write_room_set_point": "Raum-Sollwert (Heizkreis 1)",
           "write_hot_water_start_temperature": "Warmwasser-Starttemperatur",
-          "write_hot_water_stop_temperature": "Warmwasser-Stopptemperatur"
+          "write_hot_water_stop_temperature": "Warmwasser-Stopptemperatur",
+          "room_temperature_entity": "Raumtemperatursensor"
+        },
+        "data_description": {
+          "room_temperature_entity": "Optional. Wird als Ist-Temperatur beim Raum-Sollwert angezeigt. Ohne Auswahl wird der Raumfühler des Reglers (T34) verwendet, falls vorhanden."
         }
       }
     }
@@ -84,17 +88,12 @@
         "name": "Letzte Laufdauer"
       }
     },
-    "number": {
-      "hot_water_start_temperature": {
-        "name": "Warmwasser-Einschalttemperatur"
-      },
-      "hot_water_stop_temperature": {
-        "name": "Warmwasser-Ausschalttemperatur"
-      }
-    },
     "climate": {
       "room_set_point": {
         "name": "Raumtemperatur-Sollwert (Heizkreis 1)"
+      },
+      "hot_water": {
+        "name": "Start-/Stopptemperatur"
       }
     }
   },

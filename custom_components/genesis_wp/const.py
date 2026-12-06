@@ -26,6 +26,7 @@ CONF_PROFILE = "profile"
 CONF_CAPABILITIES = "capabilities"  # emulated: modules switched against the profile, {name: on}
 CONF_CAPABILITIES_SEEN = "capabilities_seen"  # modules the library has seen running, kept across reloads
 CONF_ALLOW_SETTINGS_WRITE = "allow_settings_write"  # options: global opt-in to changing controller settings
+CONF_ROOM_TEMPERATURE_ENTITY = "room_temperature_entity"  # options: HA sensor shown as the room climate's current temperature
 BUFFER_REFERENCE_OFFSET = "buffer_reference_offset"
 DEFAULT_BUFFER_REFERENCE_OFFSET = 2.0
 HC2_RETURN_DEFAULTS = {"buffer_volume": 300, "circuit_flow": 18.33}

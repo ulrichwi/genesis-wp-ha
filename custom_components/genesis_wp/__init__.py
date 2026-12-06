@@ -11,6 +11,7 @@ from genesis_wp import GenesisWriteLimitError
 from genesis_wp import ThermiaException
 from genesis_wp import ThermiaGenesis
 from genesis_wp import WriteHistory
+from genesis_wp import WritePolicy
 from genesis_wp import const as genesis_const
 from genesis_wp import register_category
 from genesis_wp import register_role
@@ -78,6 +79,7 @@ from .const import CONF_CAPABILITIES_SEEN
 from .const import CONF_MODE
 from .const import CONF_MODEL
 from .const import CONF_PROFILE
+from .const import CONF_ROOM_TEMPERATURE_ENTITY
 from .const import CONF_UNIT
 from .const import CORE_SETTINGS
 from .const import DOMAIN
@@ -98,6 +100,8 @@ from .settings_write import SETTING_OPTION_KEYS
 from .settings_write import SettingRejected
 from .settings_write import WRITABLE_SETTINGS
 from .settings_write import WRITE_DEBOUNCE_SECONDS
+from .settings_write import WRITE_MAX_PER_DAY
+from .settings_write import WRITE_MIN_INTERVAL_SECONDS
 from .settings_write import selected_settings
 from .settings_write import validate as validate_setting
 
@@ -117,10 +121,8 @@ def entry_platforms(entry: ConfigEntry) -> list[str]:
         and selected
     ):
         platforms = list(PLATFORMS)
-        if ROOM_SET_POINT in selected:
+        if selected & {ROOM_SET_POINT, HOT_WATER_START, HOT_WATER_STOP}:
             platforms.append("climate")
-        if selected & {HOT_WATER_START, HOT_WATER_STOP}:
-            platforms.append("number")
         return platforms
     return list(PLATFORMS)
 
@@ -167,6 +169,7 @@ def capability_overrides(options) -> dict[str, str]:
         if (
             name == BUFFER_REFERENCE_OFFSET
             or name == CONF_ALLOW_SETTINGS_WRITE
+            or name == CONF_ROOM_TEMPERATURE_ENTITY
             or name in HC2_RETURN_DEFAULTS
             or name in SETTING_OPTION_KEYS
         ):
@@ -194,6 +197,9 @@ def create_client(
         write_options = {
             "writable_registers": writable_registers,
             "write_history": write_history,
+            "write_policy": WritePolicy(
+                min_interval_s=WRITE_MIN_INTERVAL_SECONDS, max_writes_per_day=WRITE_MAX_PER_DAY
+            ),
         }
     return ThermiaGenesis(
         data[CONF_HOST],
