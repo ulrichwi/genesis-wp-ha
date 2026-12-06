@@ -1,4 +1,4 @@
-# Repository rules (fork ulrichwi/thermiagenesis)
+# Repository rules (fork ulrichwi/genesis-wp-ha, formerly ulrichwi/thermiagenesis)
 
 Supplements the user-level general rules and `CLAUDE.md` (loaded automatically; do not re-read it unless a specific section is needed).
 Priority: safety > correctness > understanding of the repository > minimal changes > token efficiency.
@@ -12,11 +12,18 @@ Priority: safety > correctness > understanding of the repository > minimal chang
 
 ## Change tracking (replaces the gold record workflow of `CLAUDE.md`)
 
-- Every repo change is tracked by a GitHub issue in `ulrichwi/thermiagenesis`: defect/gap/feature with the problem, the intended change, and acceptance criteria as a checklist. Search existing issues first. Docs-only and agent-instruction edits need no issue.
+- Every repo change is tracked by a GitHub issue in `ulrichwi/genesis-wp-ha`: defect/gap/feature with the problem, the intended change, and acceptance criteria as a checklist. Search existing issues first. Docs-only and agent-instruction edits need no issue.
 - Implement on a branch `issue-<n>-<short-name>`, test-first against the emulator, gate green (see "Windows environment").
 - Before opening the PR: check the diff against every acceptance criterion and write down the evidence. A green gate alone is not proof.
 - The PR targets `main` (the fork's trunk; `master` is the obsolete upstream state) and references the issue (`Closes #<n>`). Creating issues, branches, PRs, comments and merges on GitHub needs explicit user approval each time, except local commits on the branch when requested. Never open issues, PRs or comments against `CJNE/thermiagenesis` or `david-aggeler/genesis-wp-ha`.
 - Library fixes (registers, decoding, transport, emulator) belong to the `genesis-wp` library, not to this repo. Report them as an issue text for the user; the integration here only bumps the pinned SHA.
+
+## Releases (fork)
+
+- `.claude/skills/publish/SKILL.md` is David's release process for `david-aggeler/genesis-wp-ha`; do not use or edit it here.
+- Release `vX.Y.Z` only with explicit approval, after the library release it pins: pin `manifest.json` and `requirements_test.txt` to the full SHA of the library tag's commit (`git ls-remote https://github.com/ulrichwi/genesis-wp "refs/tags/vX.Y.Z^{}"`), set `VERSION` to `X.Y.Z` (LF) and the manifest `version` to `X.Y.Z.<git rev-list --count HEAD of the final commit>`, gate green, merge the PR to `main`.
+- Then an annotated tag `vX.Y.Z` on the merge commit, `git push origin vX.Y.Z`, and `gh release create vX.Y.Z --repo ulrichwi/genesis-wp-ha --verify-tag --title "Genesis WP (Stiebel WPE-I fork) vX.Y.Z" --notes-file scratchpad/release-notes-vX.Y.Z.md`, without assets: HACS installs from the tag.
+- Release notes name the upstream base (for example "based on david-aggeler/genesis-wp-ha v0.4.2"), the fork additions, and the pinned library version.
 
 ## Hard safety rules (never relaxed by any other rule)
 
@@ -50,7 +57,7 @@ Not relevant: other languages and frameworks, build toolchains for the frontend 
 - Shell is PowerShell. Python 3.14 is installed but not on `PATH`: use `py -3.14`. The `.venv` exists (gitignored); recreate it with `py -3.14 -m venv .venv`, then `.venv\Scripts\python.exe -m pip install -r requirements_test.txt -r requirements_dev.txt`. Node is provided by `nodejs-wheel-binaries` in `requirements_test.txt`; no separate install is needed for the `.mjs` frontend tests.
 - **`pytest` does not run natively on Windows:** `homeassistant` imports the Unix-only module `fcntl` (`ModuleNotFoundError`). Do not stub `fcntl` or otherwise patch the environment to force a run. Only the `static` rung runs natively; `unit` and `integration` run in WSL2 (next bullet). Docker is not installed.
 - **WSL2 test environment:** distro `Ubuntu` (Python 3.14, `uv` in `~/.local/bin`), clone at `~/thermiagenesis` with its own `.venv`, created via `uv venv --python 3.14 .venv` and `uv pip install --python .venv/bin/python -r requirements_test.txt -r requirements_dev.txt`. The clone only sees committed work: sync with `git pull /mnt/c/Users/ulric/src/repos/thermiagenesis main` (the Windows clone is its `origin`; uncommitted Windows changes are not tested). No `sudo` is needed, and the agent has no sudo password.
-- Run the gate in WSL, capture before filtering, and report the real exit code: `wsl -d Ubuntu -- bash ~/wsl_gate.sh`, where the script runs `.venv/bin/python -m compileall -q custom_components` and `.venv/bin/python -m pytest -q -p no:cacheprovider > scratchpad/gate.out 2>&1; echo "pytest rc=$?"`. The full suite (278 tests, last verified at commit `1fc6567`) takes about 20 minutes: run it async. GitHub Actions runs it with `-n auto` from a repo `.venv` (about 13 minutes; green at `12ed5d8`). Write helper scripts under `scratchpad\` with the `create` tool and copy them into WSL with `tr -d '\r'` (CRLF breaks bash); avoid nested quotes in `wsl ... bash -c`.
+- Run the gate in WSL, capture before filtering, and report the real exit code: `wsl -d Ubuntu -- bash ~/wsl_gate.sh`, where the script runs `.venv/bin/python -m compileall -q custom_components` and `.venv/bin/python -m pytest -q -p no:cacheprovider -n 4 --timeout=300 > scratchpad/gate.out 2>&1; echo "pytest rc=$?"`. With `-n 4` the full suite (303 tests, verified at the `v0.5.0` release commit) takes about 7 minutes instead of about 40 sequentially (issue #10); run it async. GitHub Actions runs it with `-n auto` from a repo `.venv` (about 16 minutes). Write helper scripts under `scratchpad\` with the `create` tool and copy them into WSL with `tr -d '\r'` (CRLF breaks bash); avoid nested quotes in `wsl ... bash -c`.
 - Gate commands in `CLAUDE.md` use zsh and `.venv/bin/python`; inside WSL they apply as written (bash instead of zsh: use `rc=$?`). On Windows only `.venv\Scripts\python.exe -m compileall -q custom_components` is meaningful.
 - Gate rungs by intent: `static` = `python -m compileall custom_components`; `unit` = `python -m pytest` (hermetic); `integration` = pytest including emulator tests. The `system` rung (real plant) is never run from here.
 - `AGENTS.md` is a plain 9-byte text file (`CLAUDE.md`) on Windows, not a symlink (`core.symlinks=false`). Do not rewrite it; it is correct on Linux/macOS.
@@ -59,7 +66,7 @@ Not relevant: other languages and frameworks, build toolchains for the frontend 
 
 Only the integration's `emulated` mode is used: never choose `real` in the config flow and never point it at the plant. Purpose: look at entities, panel and cards without a plant. Everything lives in WSL under `~/ha-test`, outside the repo.
 
-- **Setup:** own venv (`uv venv --python 3.14 --seed venv`), then `uv pip install --python venv/bin/python "homeassistant==2026.10.0" "genesis-wp[emulator] @ git+https://github.com/ulrichwi/pythermiagenesis17@<SHA from manifest.json>"`. Config dir `config/` with `custom_components/genesis_wp` symlinked to `~/thermiagenesis/custom_components/genesis_wp` (sync that clone first, see above). Never install into the repo `.venv`: HA installs packages at runtime.
+- **Setup:** own venv (`uv venv --python 3.14 --seed venv`), then `uv pip install --python venv/bin/python "homeassistant==2026.10.0" "genesis-wp[emulator] @ git+https://github.com/ulrichwi/genesis-wp@<SHA from manifest.json>"`. Config dir `config/` with `custom_components/genesis_wp` symlinked to `~/thermiagenesis/custom_components/genesis_wp` (sync that clone first, see above). Never install into the repo `.venv`: HA installs packages at runtime.
 - **`configuration.yaml`:** `homeassistant`, `http`, `frontend`, `config`, `onboarding`, `history`, `recorder`, `logger` (debug for `custom_components.genesis_wp` and `genesis_wp`). Not `default_config`, it pulls in discovery and Bluetooth.
 - **Loopback only:** HA 2026.10 keeps HTTP settings in `config/.storage/http`. `http.server_host` from YAML is only `pending` and reverts to `stable` after 5 minutes (HA then exits with code 100 and listens on `0.0.0.0`). While HA is stopped, set `data.stable.server_host` to `["127.0.0.1"]` and keep `pending` as `null` (removing the key breaks the http setup). Verify with `ss -ltn | grep 8123`.
 - **Missing compiler:** `pymicro-vad` and `pyspeex-noise` cannot be built without g++ (no sudo), and HA's service loader imports `assist_satellite`, so the UI hangs on "Loading…". Install prebuilt wheels into the test venv: `uv pip install --python venv/bin/python --only-binary :all: pymicro-vad pyspeex-noise`.

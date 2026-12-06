@@ -85,7 +85,7 @@ A draft for the target tag must be deleted by hand, with the owner's OK, before 
 
    The owner may name any version above the latest tag. Ask: "Next version would be vX.Y.Z (N change_requests since <prev>). Use that?"
 5. **Library pin first, through a change_request.** If the manifest does not pin the commit of the library tag from wpe-1, file a pin-bump change_request:
-   - pin `genesis-wp @ git+https://github.com/ulrichwi/pythermiagenesis17@<full SHA of the tag's commit>` in `manifest.json` and `requirements_test.txt`;
+   - pin `genesis-wp @ git+https://github.com/david-aggeler/genesis-wp@<full SHA of the tag's commit>` in `manifest.json` and `requirements_test.txt`;
    - force-reinstall the venv (CLAUDE.md, *Tests*).
 
    Drain it through run-queue, then restart at Step 0. The pin is code and goes through a change_request.
@@ -111,7 +111,7 @@ A draft for the target tag must be deleted by hand, with the owner's OK, before 
 7. Check the pin. The library tag must resolve to the SHA wpe-1 sent, and that SHA must be the one pinned in `manifest.json` and `requirements_test.txt`:
 
    ```zsh
-   git ls-remote https://github.com/ulrichwi/pythermiagenesis17 "refs/tags/<lib-tag>^{}"
+   git ls-remote https://github.com/david-aggeler/genesis-wp "refs/tags/<lib-tag>^{}"
    ```
 
 8. Check the stamp. HEAD's manifest version must be `X.Y.Z.<git rev-list --count HEAD>`. HEAD is either a stamped merge or the bookkeeping commit from 1.6:

@@ -1,5 +1,5 @@
 {
-  "title": "Genesis WP",
+  "title": "Genesis WP (Stiebel WPE-I fork)",
   "options": {
     "error": {
       "invalid_buffer_reference_offset": "Gib einen Wert von 0 bis 10 K in Schritten von 0,5 K ein."

@@ -1,5 +1,5 @@
 {
-  "name": "Genesis WP",
+  "name": "Genesis WP (Stiebel WPE-I fork)",
   "hacs": "1.6.0",
   "render_readme": true,
   "homeassistant": "2026.10.0"
