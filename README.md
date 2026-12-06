@@ -11,9 +11,9 @@ It is built on the [pythermiagenesis17](https://github.com/ulrichwi/pythermiagen
 
 > **Status: in development, not released.** The integration is read-only by default. Up to three writable entities (one `climate` and two `number` entities) are available only after the explicit write opt-in (see *Changing settings*).
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
-<!-- ha-marketplace:exclude-start -->
 HACS custom repository, once a release is tagged:
 
 1. In HACS, add `https://github.com/ulrichwi/thermiagenesis` as a custom repository of type *Integration*.
