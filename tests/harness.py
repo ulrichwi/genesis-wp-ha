@@ -45,6 +45,16 @@ DERIVED_SENSOR_KEYS = (
 ABSENT_615 = ("hot_water", "pool", "active_cooling", "room_sensor", "electric_meter", "hot_gas_recovery")
 _RULES = {rule.name: rule for rule in CAPABILITY_RULES}
 
+# Module selection that mirrors the fork owner's plant on the 6.1.5 profile (settled with the owner):
+# hot water and passive cooling fitted, no buffer tank, heating circuit 2 not enabled. Heating circuit 3
+# (where the passive cooling hangs on the real plant) has no registers in the library for the WPE-I.
+OWNER_PLANT_615 = {
+    "hot_water": True,
+    "passive_cooling": True,
+    "buffer_tank": False,
+    "heating_circuit_2": False,
+}
+
 
 def gates(*names) -> set[str]:
     """Registers the named capabilities gate on the WPE-I."""

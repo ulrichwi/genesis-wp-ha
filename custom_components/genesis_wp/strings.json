@@ -121,7 +121,20 @@
           "buffer_volume": "Buffer volume",
           "buffer_reference_offset": "Buffer reference offset",
           "circuit_flow": "Heating circuit 2 flow",
-          "show_absent": "Show modules detected as not installed"
+          "show_absent": "Show modules detected as not installed",
+          "allow_settings_write": "Allow changing controller settings"
+        },
+        "data_description": {
+          "allow_settings_write": "Opens a second step where you choose which controller settings can be changed. Only signed-in user calls are accepted; automation calls are refused. Rapid changes are debounced for 0.5 seconds. This integration is provided without warranty. You are responsible for damage caused by writes; writes can wear the controller's non-volatile memory. Off by default: with it off, Home Assistant never writes to the heat pump."
+        }
+      },
+      "write_access": {
+        "title": "Write access",
+        "description": "Select the individual settings this entry may change. Leave every option off to keep the heat pump read-only.",
+        "data": {
+          "write_room_set_point": "Room set point (heating circuit 1)",
+          "write_hot_water_start_temperature": "Hot water start temperature",
+          "write_hot_water_stop_temperature": "Hot water stop temperature"
         }
       },
       "absent_modules": {
@@ -212,6 +225,48 @@
       "derived_last_run_length": {
         "name": "Last run length"
       }
+    },
+    "number": {
+      "hot_water_start_temperature": {
+        "name": "Hot water start temperature"
+      },
+      "hot_water_stop_temperature": {
+        "name": "Hot water stop temperature"
+      }
+    },
+    "climate": {
+      "room_set_point": {
+        "name": "Room set point (heating circuit 1)"
+      }
+    }
+  },
+  "exceptions": {
+    "setting_not_writable": {
+      "message": "This setting cannot be changed."
+    },
+    "setting_partner_unknown": {
+      "message": "The hot water start and stop temperatures have not both been read yet. Try again after the next update."
+    },
+    "setting_not_a_number": {
+      "message": "Enter a number."
+    },
+    "setting_step": {
+      "message": "Use steps of {step} K."
+    },
+    "setting_out_of_range": {
+      "message": "The value must be between {minimum} and {maximum} °C."
+    },
+    "setting_write_limit": {
+      "message": "The controller's write safety limit blocks this change. Try again later."
+    },
+    "setting_write_failed": {
+      "message": "The heat pump did not accept the change. The value is unchanged."
+    },
+    "setting_not_confirmed": {
+      "message": "The heat pump did not report the new value back. The state shows what it reports."
+    },
+    "setting_write_user_required": {
+      "message": "Only a signed-in user can change controller settings; automation calls are refused."
     }
   },
   "device": {

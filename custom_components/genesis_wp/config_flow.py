@@ -32,6 +32,7 @@ from . import read_capabilities
 from .const import BUFFER_REFERENCE_OFFSET
 from .const import DEFAULT_BUFFER_REFERENCE_OFFSET
 from .const import CONF_ADVANCED
+from .const import CONF_ALLOW_SETTINGS_WRITE
 from .const import CONF_CAPABILITIES
 from .const import CONF_MODE
 from .const import CONF_MODEL
@@ -47,6 +48,8 @@ from .const import MODE_EMULATED
 from .const import MODULE_AUTOMATIC
 from .const import MODULE_INSTALLED
 from .const import MODULE_NOT_INSTALLED
+from .settings_write import setting_option_key
+from .settings_write import settings_for_model
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -354,8 +357,9 @@ class GenesisOptionsFlow(config_entries.OptionsFlowWithReload):
 
     def __init__(self):
         """Initialize; the first page's choices wait for the optional detected-absent page."""
-        self._options: dict[str, str | float | None] = {}
+        self._options: dict[str, str | float | bool | None] = {}
         self._page_names: list[str] = []
+        self._show_absent_modules = False
 
     def _states(self) -> tuple[dict[str, str], frozenset[str]]:
         """Capability states of the running entry and the names the user set; empty when not loaded."""
@@ -384,7 +388,11 @@ class GenesisOptionsFlow(config_entries.OptionsFlowWithReload):
                 constants[BUFFER_REFERENCE_OFFSET] = offset
                 self._options = module_choices(user_input, self._page_names)
                 self._options.update(constants)
-                if user_input.get(SHOW_ABSENT):
+                self._show_absent_modules = bool(user_input.get(SHOW_ABSENT))
+                if user_input.get(CONF_ALLOW_SETTINGS_WRITE) is True:
+                    self._options[CONF_ALLOW_SETTINGS_WRITE] = True
+                    return await self.async_step_write_access()
+                if self._show_absent_modules:
                     return await self.async_step_absent_modules()
                 return self.async_create_entry(data=self._options)
 
@@ -406,6 +414,11 @@ class GenesisOptionsFlow(config_entries.OptionsFlowWithReload):
         })] = NumberSelector(NumberSelectorConfig(
             min=0, max=10, step=0.5, mode=NumberSelectorMode.BOX, unit_of_measurement="K",
         ))
+        # The global opt-in opens the individual setting selection step.
+        if settings_for_model(self.config_entry.data[CONF_MODEL]):
+            fields[vol.Required(
+                CONF_ALLOW_SETTINGS_WRITE, default=options.get(CONF_ALLOW_SETTINGS_WRITE) is True
+            )] = bool
         schema = schema.extend(fields)
         return self.async_show_form(
             step_id="init",
@@ -413,6 +426,28 @@ class GenesisOptionsFlow(config_entries.OptionsFlowWithReload):
             errors=errors,
             description_placeholders={"detected": describe_states(names + absent, states, overridden)},
         )
+
+    async def async_step_write_access(self, user_input=None):
+        """Select which model-recommended controller settings this entry may change."""
+        registers = settings_for_model(self.config_entry.data[CONF_MODEL])
+        if user_input is not None:
+            self._options.update({
+                setting_option_key(register): True
+                for register in registers
+                if user_input.get(setting_option_key(register)) is True
+            })
+            if self._show_absent_modules:
+                return await self.async_step_absent_modules()
+            return self.async_create_entry(data=self._options)
+
+        schema = vol.Schema({
+            vol.Required(
+                setting_option_key(register),
+                default=self.config_entry.options.get(setting_option_key(register)) is True,
+            ): bool
+            for register in registers
+        })
+        return self.async_show_form(step_id="write_access", data_schema=schema)
 
     async def async_step_absent_modules(self, user_input=None):
         """The modules detected as not installed and not set by the user."""
