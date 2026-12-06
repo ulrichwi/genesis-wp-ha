@@ -16,13 +16,17 @@ A custom component for [Home Assistant](https://home-assistant.io/), domain `gen
 <!-- ha-marketplace:exclude-start -->
 ## Installation
 
-HACS custom repository:
+Home Assistant 2026.11 and later (built-in Marketplace):
 
-[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ulrichwi&repository=genesis-wp-ha&category=integration)
+[Open this repository in the Home Assistant Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=ulrichwi&repository=genesis-wp-ha&category=integration)
 
-1. Use the button above, or in HACS add `https://github.com/ulrichwi/genesis-wp-ha` as a custom repository of type *Integration*. HACS search may only show David's integration of the same name; the button opens this fork directly.
+1. Use the link above. The Marketplace does not accept a plain GitHub URL as a custom repository, and its search may only show David's integration of the same name; the link opens this fork directly.
 2. Install **Genesis WP (Stiebel WPE-I fork)** and restart Home Assistant. Home Assistant installs the pinned `genesis-wp` library itself.
 3. Go to *Settings → Devices & services → Add integration* and search for **Genesis WP**.
+
+Older Home Assistant with HACS: [![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ulrichwi&repository=genesis-wp-ha&category=integration), or add `https://github.com/ulrichwi/genesis-wp-ha` as a custom repository of type *Integration*.
+
+Updates appear under *Settings → Updates*; no uninstall is needed. The catalog is checked periodically; to install a release right away, open the repository in the Marketplace (or HACS) and choose *Redownload* or another version. Restart Home Assistant afterwards.
 
 Manual install: copy `custom_components/genesis_wp/` into your Home Assistant `custom_components/` folder and restart.
 <!-- ha-marketplace:exclude-end -->
