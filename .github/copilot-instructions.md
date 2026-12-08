@@ -27,7 +27,9 @@ Priority: safety > correctness > understanding of the repository > minimal chang
 
 ## Hard safety rules (never relaxed by any other rule)
 
-- The real heat pump is read-only. Never send Modbus function codes 5, 6, 15, 16; never contact the real device, not even for reads. Tests use only the loopback emulator.
+- The real heat pump is read-only. Never send Modbus function codes 5, 6, 15, 16 to it.
+- Live reads (function codes 1-4) happen only as an owner-approved run with the `genesis-wp` library's read-only tools (live plant read tests, read-only probes; see that repository's rules), approved by the owner (@ulrichwi) for each run separately. The host comes only from the environment, never from a file, commit, log or chat output. Without that approval, never contact the real device, not even for reads. This exception, decided by the owner, takes precedence over the "stricter rule wins" order and over `CLAUDE.md` ("never directly from this repo").
+- The integration's tests, the config flow and the throwaway Home Assistant use only the loopback emulator; never point them at the real device.
 - Writable entities exist only behind the explicit opt-in and are tested only against `genesis-wp-emulator`.
 - The integration never decodes registers and never imports pymodbus; the register map belongs to the `genesis-wp` library.
 - Never commit: host names, device serial numbers, manufacturer documents, `openbrain-client.local.yaml`, `.logs/`, `scratchpad/`, secrets.
