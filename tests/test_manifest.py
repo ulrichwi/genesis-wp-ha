@@ -58,8 +58,17 @@ def test_integration_title_has_no_placeholder():
 def test_manifest_version_matches_version_of_record():
     version = json.loads((PACKAGE / "manifest.json").read_text())["version"]
     version_of_record = parse_version((PACKAGE.parents[1] / "VERSION").read_bytes())
-    assert re.fullmatch(rf"{re.escape(version_of_record)}\.[0-9]+", version)
+    assert version == version_of_record
     assert AwesomeVersion(version).valid
+
+
+def test_home_assistant_orders_beta_between_stable_releases():
+    previous, beta, final = map(AwesomeVersion, ("v0.5.1", "v0.5.2b1", "v0.5.2"))
+    manifest_beta = AwesomeVersion(parse_version(b"0.5.2b1\n"))
+    assert manifest_beta.valid
+    assert manifest_beta == beta
+    assert previous.valid and beta.valid and final.valid
+    assert previous < beta < final
 
 
 # DHF-TEST: genesis-wp-ha/requirement-32
@@ -67,7 +76,7 @@ def test_manifest_version_matches_version_of_record():
 def test_manifest_gate_rejects_crlf_version(tmp_path, monkeypatch):
     package = tmp_path / "custom_components" / "genesis_wp"
     package.mkdir(parents=True)
-    (package / "manifest.json").write_text('{"version": "0.4.0.1"}')
+    (package / "manifest.json").write_text('{"version": "0.4.0"}')
     (tmp_path / "VERSION").write_bytes(b"0.4.0\r\n")
     monkeypatch.setitem(globals(), "PACKAGE", package)
 
