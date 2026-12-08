@@ -18,6 +18,7 @@ from genesis_wp import const as c
 from genesis_wp import write_guard
 from homeassistant.auth.const import GROUP_ID_ADMIN
 from homeassistant.const import EVENT_STATE_CHANGED
+from homeassistant.const import UnitOfTemperature
 from homeassistant.core import Context
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
@@ -122,7 +123,7 @@ async def test_global_opt_in_without_selected_settings_stays_read_only(hass, sta
     assert emu.writes == []
 
 
-async def test_opt_in_creates_room_and_hot_water_climates(hass, start_emulator):
+async def test_opt_in_creates_room_and_hot_water_climates(hass, start_emulator, caplog):
     emu, entry = await owner_plant(hass, start_emulator)
     coordinator = hass.data[DOMAIN][entry.entry_id]
     client = coordinator.thermia
@@ -158,6 +159,41 @@ async def test_opt_in_creates_room_and_hot_water_climates(hass, start_emulator):
     assert (hot_water.attributes["min_temp"], hot_water.attributes["max_temp"]) == (25.0, 65.0)
     assert hot_water.attributes["controls"] == ["holding_22", "holding_23"]
     assert emu.writes == []
+
+    climate_component = hass.data["climate"]
+    room_entity = climate_component.get_entity(room_id)
+    hot_water_entity = climate_component.get_entity(hot_water_id)
+    assert room_entity is not None and hot_water_entity is not None
+    deprecated_temperature_warnings = [
+        record for record in caplog.records
+        if any(
+            name in record.getMessage().lower()
+            for name in ("temperature_unit", "current_temperature", "target_temperature")
+        )
+    ]
+    assert not deprecated_temperature_warnings
+    if hasattr(room_entity, "native_temperature_unit"):
+        assert room_entity.native_temperature_unit == UnitOfTemperature.CELSIUS
+        assert room_entity.native_target_temperature == 20.5
+        assert room_entity.native_current_temperature == room.attributes[
+            "current_temperature"
+        ]
+        assert hot_water_entity.native_current_temperature == hot_water.attributes[
+            "current_temperature"
+        ]
+        assert hot_water_entity.native_target_temperature_low == 40.0
+        assert hot_water_entity.native_target_temperature_high == 57.0
+    else:
+        assert room_entity.temperature_unit == UnitOfTemperature.CELSIUS
+        assert room_entity.target_temperature == 20.5
+        assert room_entity.current_temperature == room.attributes[
+            "current_temperature"
+        ]
+        assert hot_water_entity.current_temperature == hot_water.attributes[
+            "current_temperature"
+        ]
+        assert hot_water_entity.target_temperature_low == 40.0
+        assert hot_water_entity.target_temperature_high == 57.0
 
 
 async def test_hot_water_climate_needs_the_module(hass, start_emulator):
