@@ -9,7 +9,7 @@
 # assume-unchanged or skip-worktree entry, argument that resolves to no single cr-<n> branch,
 # nothing ahead of main, merge failure, a rejecting pre-merge-commit hook, a missing or
 # malformed VERSION, a merge commit whose subject or parents a hook changed, or whose
-# manifest is not a regular file stamped VERSION.<commit count>. Branches are resolved by full refname, so
+# manifest is not a regular file stamped from VERSION. Branches are resolved by full refname, so
 # a tag named main or cr-<n> changes nothing. After a merge it pushes main to the branch main
 # tracks (origin master); a refusal pushes nothing.
 #
@@ -78,8 +78,7 @@ main() {
 	fi
 
 	# DHF-REQ: genesis-wp-ha/requirement-32
-	reachable=$(git rev-list --count "$main_before" "$sha") || abort_merge "cannot count commits for $branch"
-	python3 "$version_tool" stamp "$manifest" "$((reachable + 1))" "$merge_state" \
+	python3 "$version_tool" stamp "$manifest" "$merge_state" \
 		|| abort_merge "cannot stamp $manifest from VERSION"
 	# --no-commit skips the pre-merge-commit hook; run it on the stamped index so a rejecting
 	# hook still refuses the merge.
@@ -95,7 +94,7 @@ main() {
 	elif [ "$parents" != "$merged $main_before $sha" ]; then
 		problem="merge commit $merged has parents '${parents#"$merged"}', want '$main_before $sha'"
 	elif ! python3 "$version_tool" verify "$manifest" "$merged"; then
-		problem="manifest version at $merged does not match VERSION and its commit count"
+		problem="manifest version at $merged does not match VERSION"
 	fi
 	if [ -n "$problem" ]; then
 		git reset --quiet --keep "$main_before" && refuse "$problem; $MAIN reset to $main_before"
