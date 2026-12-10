@@ -370,8 +370,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
 
     coordinator.update_device_info()
     # Register the heat pump first: the category sub-devices are its children (requirement-15).
+    device_info = coordinator.device_info
+    if not isinstance(device_info, dict):
+        device_info = device_info.as_dict()
     coordinator.device_id = dr.async_get(hass).async_get_or_create(
-        config_entry_id=entry.entry_id, **coordinator.device_info
+        config_entry_id=entry.entry_id, **device_info
     ).id
     coordinator.freeze_capabilities()
     coordinator.schedule_buffer_rollover()

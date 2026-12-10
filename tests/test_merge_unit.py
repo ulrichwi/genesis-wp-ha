@@ -54,9 +54,10 @@ def merge(repo):
 
 # DHF-TEST: genesis-wp-ha/requirement-32
 # DHF-TEST: genesis-wp-ha/ac-179
-def test_merge_stamps_its_own_build_number(merge_repo):
+@pytest.mark.parametrize("version", ["0.4.0", "0.4.0b1"])
+def test_merge_stamps_the_release_version(merge_repo, version):
     repo, origin = merge_repo
-    unit = prepare_unit(repo, "0.4.0\n")
+    unit = prepare_unit(repo, f"{version}\n")
     before = git(repo, "rev-parse", "HEAD")
 
     result = merge(repo)
@@ -66,14 +67,20 @@ def test_merge_stamps_its_own_build_number(merge_repo):
     assert f"code_change_ref={landed}" in result.stdout.splitlines()
     assert git(repo, "rev-parse", "HEAD^1", "HEAD^2").splitlines() == [before, unit]
     assert git(repo, "rev-list", "--count", "HEAD") == "4"
-    assert json.loads(git(repo, "show", f"HEAD:{MANIFEST}"))["version"] == "0.4.0.4"
-    assert (repo / MANIFEST).read_bytes() == ORIGINAL.replace(b"0.1.0", b"0.4.0.4")
+    assert json.loads(git(repo, "show", f"HEAD:{MANIFEST}"))["version"] == version
+    assert (repo / MANIFEST).read_bytes() == ORIGINAL.replace(b"0.1.0", version.encode())
     assert git(origin, "rev-parse", "main") == landed
 
 
 # DHF-TEST: genesis-wp-ha/requirement-32
 # DHF-TEST: genesis-wp-ha/ac-180
-@pytest.mark.parametrize("version", [None, "", "0.4.0\r\n", "0.4\n", "0.4.0\n\n", "0.4.0\0\n"])
+@pytest.mark.parametrize(
+    "version",
+    [
+        None, "", "0.4.0\r\n", "0.4\n", "0.4.0\n\n", "0.4.0\0\n", "0.4.0.4\n",
+        "0.4.0b\n", "0.4.0b0\n", "0.4.0b01\n", "0.4.0rc1\n",
+    ],
+)
 def test_merge_refuses_invalid_version(merge_repo, version):
     repo, origin = merge_repo
     prepare_unit(repo, version)
@@ -116,7 +123,7 @@ def test_merge_manifest_conflict(merge_repo, content_conflict):
         assert git(origin, "rev-parse", "main") == remote_before
     else:
         assert result.returncode == 0, result.stderr
-        assert (repo / MANIFEST).read_bytes() == ORIGINAL.replace(b"0.1.0", b"0.4.0.6")
+        assert (repo / MANIFEST).read_bytes() == ORIGINAL.replace(b"0.1.0", b"0.4.0")
     assert git(repo, "status", "--porcelain") == ""
 
 
@@ -160,14 +167,14 @@ def test_merge_rolls_back_incorrect_committed_stamp(merge_repo):
     before = git(repo, "rev-parse", "HEAD")
     hook = repo / ".git/hooks/pre-commit"
     hook.write_text(
-        f"#!/bin/sh\nsed -i 's/0.4.0.4/0.4.0.999/' {MANIFEST}\ngit add {MANIFEST}\n"
+        f"#!/bin/sh\nsed -i 's/\"[0-9][0-9.b]*\"/\"0.4.0.999\"/' {MANIFEST}\ngit add {MANIFEST}\n"
     )
     hook.chmod(0o755)
 
     result = merge(repo)
 
     assert result.returncode != 0
-    assert "does not match VERSION and its commit count" in result.stderr
+    assert "does not match VERSION" in result.stderr
     assert git(repo, "rev-parse", "HEAD") == before
     assert git(origin, "rev-parse", "main") == before
     assert git(repo, "status", "--porcelain") == ""
@@ -217,7 +224,7 @@ def test_merge_replaces_only_top_level_version(merge_repo, manifest):
     result = merge(repo)
 
     assert result.returncode == 0, result.stderr
-    expected = manifest.replace(old, b'"0.4.0.5"')
+    expected = manifest.replace(old, b'"0.4.0"')
     assert git(repo, "show", f"HEAD:{MANIFEST}").encode() == expected.rstrip(b"\n")
     assert (repo / MANIFEST).read_bytes() == expected
 
@@ -230,7 +237,7 @@ def test_merge_rolls_back_symlinked_manifest(merge_repo):
     before = git(repo, "rev-parse", "HEAD")
     hook = repo / ".git/hooks/pre-commit"
     hook.write_text(
-        f"#!/bin/sh\nrm {MANIFEST}\nln -s '{{\"version\": \"0.4.0.4\"}}' {MANIFEST}\n"
+        f"#!/bin/sh\nrm {MANIFEST}\nln -s '{{\"version\": \"0.4.0\"}}' {MANIFEST}\n"
         f"git add {MANIFEST}\n"
     )
     hook.chmod(0o755)
@@ -283,5 +290,5 @@ def test_merge_survives_unit_that_replaces_merge_implementation(merge_repo):
     )
 
     assert result.returncode == 0, result.stderr
-    assert json.loads(git(repo, "show", f"HEAD:{MANIFEST}"))["version"] == "0.4.0.5"
+    assert json.loads(git(repo, "show", f"HEAD:{MANIFEST}"))["version"] == "0.4.0"
     assert git(origin, "rev-parse", "main") == git(repo, "rev-parse", "HEAD")

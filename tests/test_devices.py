@@ -47,11 +47,16 @@ def sub_devices(hass, entry) -> dict[str, dr.ChildDeviceEntry]:
 
 # DHF-REQ: genesis-wp-ha/requirement-15  DHF-TEST: genesis-wp-ha/ac-48
 @pytest.mark.parametrize("profile", PROFILES)
-async def test_register_entities_sit_on_their_category_device(hass, start_emulator, profile):
+async def test_register_entities_sit_on_their_category_device(hass, start_emulator, profile, caplog):
     entry = await setup_entry(hass, await start_emulator(profile))
     devices = dr.async_get(hass)
     main = devices.async_get_device_by_identifier((DOMAIN, entry.entry_id), entry.entry_id)
     assert main is not None and not isinstance(main, dr.ChildDeviceEntry)
+    assert not [
+        record for record in caplog.records
+        if "DeviceInfo" in record.getMessage()
+        and ("unpacks it" in record.getMessage() or "keys()" in record.getMessage())
+    ]
 
     entities = register_entities(hass, entry)
     assert entities

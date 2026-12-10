@@ -24,5 +24,5 @@
   "requirements": [
     "genesis-wp[emulator]@git+https://github.com/ulrichwi/genesis-wp@95c095e2253997fabe49cb00fd4668cfc09a3093"
   ],
-  "version": "0.5.1.444"
+  "version": "0.5.2"
 }

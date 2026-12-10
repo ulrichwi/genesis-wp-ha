@@ -21,8 +21,9 @@ Priority: safety > correctness > understanding of the repository > minimal chang
 ## Releases (fork)
 
 - `.claude/skills/publish/SKILL.md` is David's release process for `david-aggeler/genesis-wp-ha`; do not use or edit it here.
-- Release `vX.Y.Z` only with explicit approval, after the library release it pins: pin `manifest.json` and `requirements_test.txt` to the full SHA of the library tag's commit (`git ls-remote https://github.com/ulrichwi/genesis-wp "refs/tags/vX.Y.Z^{}"`), set `VERSION` to `X.Y.Z` (LF) and the manifest `version` to `X.Y.Z.<git rev-list --count HEAD of the final commit>`, gate green, merge the PR to `main`.
-- Then an annotated tag `vX.Y.Z` on the merge commit, `git push origin vX.Y.Z`, and `gh release create vX.Y.Z --repo ulrichwi/genesis-wp-ha --verify-tag --title "Genesis WP (Stiebel WPE-I fork) vX.Y.Z" --notes-file scratchpad/release-notes-vX.Y.Z.md`, without assets: HACS installs from the tag.
+- Release only with explicit approval, after the library release it pins. Keep `manifest.json` and `requirements_test.txt` pinned to the full SHA of that library tag's commit. An existing released library pin can be reused.
+- Set `VERSION` (LF) and the manifest `version` to the same value, `X.Y.Z` for stable releases or `X.Y.ZbN` for betas (start at `b1`). Do not append the commit count. Run the gate on the release changes. Stable releases land on `main`; beta releases land on `beta/X.Y.Z` without merging to `main`.
+- Tag the approved release commit with an annotated tag `v` + `VERSION`, for example `v0.5.2b1`. Push that tag to `origin` and publish it with `gh release create <tag> --repo ulrichwi/genesis-wp-ha --verify-tag --notes-file <notes-file>`, without assets. Add `--prerelease` for betas, then verify the release in Marketplace before recommending installation. The tag identifies the release; the manifest uses the same version without the leading `v`.
 - Release notes name the upstream base (for example "based on david-aggeler/genesis-wp-ha v0.4.2"), the fork additions, and the pinned library version.
 
 ## Hard safety rules (never relaxed by any other rule)
@@ -73,7 +74,7 @@ Applies only to an agent running on the owner's Windows host with PowerShell and
 - **Long runs:** start gates async and redirect output to a file in the checkout (`> scratchpad/gate.out 2>&1; echo "rc=$?"`); a sync call with a long wait can return without output. Read the file afterwards instead of re-running.
 - **PowerShell 5.1:** do not append `2>&1` to native commands (`git push`, `gh`): stderr turns into a `NativeCommandError` and a non-zero status although the command succeeded; check `$LASTEXITCODE`. Evaluate comparisons into variables before `-join` (`-ne` binds tighter). Run relative executables as `& .\.venv\Scripts\python.exe`. Never end a path in a Python raw string with a backslash.
 - **`gh` under PowerShell:** `--jq`/`-q` expressions with spaces or quotes get split (`accepts 1 arg, received 2`); use `--json <fields> | ConvertFrom-Json` and filter in PowerShell. `gh pr checks` exits 8 while checks are pending and 1 on failure. Job logs and re-runs are only available after the whole workflow run finished; a single finished job log is at `gh api repos/<owner>/<repo>/actions/jobs/<id>/logs`.
-- **Release order:** the HACS check of the release PR may fail with "Not Found / Repository not loaded properly" while the new version has no GitHub release yet; re-check it after the release instead of debugging. The manifest build number is `git rev-list --count HEAD` of the release-branch commit (the merge commit counts one more).
+- **Release order:** the HACS check of the release PR may fail with "Not Found / Repository not loaded properly" while the new version has no GitHub release yet; re-check it after the release instead of debugging.
 - **Throwaway HA:** restarting `hass` resets the emulator state; re-check values after a restart before comparing.
 
 ## Manual check in a throwaway Home Assistant (emulator only)

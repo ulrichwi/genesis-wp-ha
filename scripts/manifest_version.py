@@ -13,10 +13,10 @@ WHITESPACE = re.compile(r"[ \t\n\r]*")
 
 
 def parse_version(data: bytes) -> str:
-    """Read three ASCII numeric components with an optional final LF."""
+    """Read a stable or numbered beta version with an optional final LF."""
     version = data.removesuffix(b"\n")
-    if not re.fullmatch(rb"[0-9]+\.[0-9]+\.[0-9]+", version):
-        raise ValueError("VERSION must contain MAJOR.MINOR.PATCH")
+    if not re.fullmatch(rb"[0-9]+\.[0-9]+\.[0-9]+(?:b[1-9][0-9]*)?", version):
+        raise ValueError("VERSION must contain MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCHbN")
     return version.decode("ascii")
 
 
@@ -94,9 +94,8 @@ def resolve_manifest(path, entries, stamp):
     return replace_version(path, merged, stamp)
 
 
-def stamp_index(path, build, merge_conflicted):
-    version = parse_version(index_file("VERSION", index_entries("VERSION").get(0)))
-    stamp = f"{version}.{build}"
+def stamp_index(path, merge_conflicted):
+    stamp = parse_version(index_file("VERSION", index_entries("VERSION").get(0)))
     entries = index_entries(path)
     if merge_conflicted:
         conflicts = git("diff", "--name-only", "--diff-filter=U", "-z")
@@ -119,20 +118,21 @@ def verify_commit(path, commit):
     if not version_entry or version_entry[0] not in REGULAR_MODES:
         raise ValueError("VERSION: expected a committed regular file")
     version = parse_version(git("show", f"{commit}:VERSION"))
-    build = git("rev-list", "--count", commit).strip().decode("ascii")
     manifest_entry = git("ls-tree", commit, "--", path).split()
     if not manifest_entry or manifest_entry[0] not in REGULAR_MODES:
         raise ValueError(f"{path}: expected a committed regular file")
     manifest = json.loads(git("show", f"{commit}:{path}"))
-    if manifest.get("version") != f"{version}.{build}":
-        raise ValueError(f"{path}: incorrect committed build stamp")
+    if manifest.get("version") != version:
+        raise ValueError(f"{path}: committed version does not match VERSION")
 
 
 if __name__ == "__main__":
-    action, path, value, *flags = sys.argv[1:]
+    action, path, value = sys.argv[1:]
     try:
         if action == "stamp":
-            stamp_index(path, value, flags == ["conflicted"])
+            if value not in {"clean", "conflicted"}:
+                raise ValueError(f"Unknown merge state: {value}")
+            stamp_index(path, value == "conflicted")
         elif action == "verify":
             verify_commit(path, value)
         else:

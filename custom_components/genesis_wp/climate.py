@@ -40,6 +40,7 @@ from .settings_write import SettingRejected
 from .settings_write import validate
 
 _LOGGER = logging.getLogger(__name__)
+_NATIVE_TEMPERATURE_API = hasattr(ClimateEntity, "native_temperature_unit")
 
 
 def _register_id(register) -> str:
@@ -78,7 +79,10 @@ class SettingClimate(ClimateEntity):
     _attr_hvac_mode = HVACMode.HEAT
     _attr_hvac_modes = [HVACMode.HEAT]
     _attr_target_temperature_step = STEP
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    if _NATIVE_TEMPERATURE_API:
+        _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
+    else:
+        _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _unrecorded_attributes = frozenset({"controls"})
 
     def __init__(self, coordinator, controls):
@@ -163,19 +167,37 @@ class RoomSetPointClimate(SettingClimate):
             and self.coordinator.has_value(ROOM_SET_POINT)
         )
 
-    @property
-    def target_temperature(self):
+    def _target_temperature_value(self):
         """The room set point as last read."""
         return self.coordinator.data.get(ROOM_SET_POINT) if self.available else None
 
-    @property
-    def current_temperature(self):
+    def _current_temperature_value(self):
         """The chosen sensor in °C, else the controller's room sensor T34 if fitted, else None."""
         if self._room_sensor is not None:
             return self._sensor_temperature()
         if self.coordinator.has_value(ATTR_INPUT_ROOM_TEMPERATURE_SENSOR):
             return self.coordinator.data[ATTR_INPUT_ROOM_TEMPERATURE_SENSOR]
         return None
+
+    if _NATIVE_TEMPERATURE_API:
+
+        @property
+        def native_target_temperature(self):
+            return self._target_temperature_value()
+
+        @property
+        def native_current_temperature(self):
+            return self._current_temperature_value()
+
+    else:
+
+        @property
+        def target_temperature(self):
+            return self._target_temperature_value()
+
+        @property
+        def current_temperature(self):
+            return self._current_temperature_value()
 
     def _sensor_temperature(self):
         """The chosen sensor's state converted to °C; None when missing, not numeric or not a temperature."""
@@ -238,22 +260,47 @@ class HotWaterClimate(SettingClimate):
             and self.coordinator.has_value(HOT_WATER_STOP)
         )
 
-    @property
-    def target_temperature_low(self):
+    def _target_temperature_low_value(self):
         """The start temperature as last read."""
         return self.coordinator.data.get(HOT_WATER_START) if self.available else None
 
-    @property
-    def target_temperature_high(self):
+    def _target_temperature_high_value(self):
         """The stop temperature as last read."""
         return self.coordinator.data.get(HOT_WATER_STOP) if self.available else None
 
-    @property
-    def current_temperature(self):
+    def _current_temperature_value(self):
         """The weighted hot water temperature, or None when not fitted."""
         if self.coordinator.has_value(ATTR_INPUT_TAP_WATER_WEIGHTED_TEMPERATURE):
             return self.coordinator.data[ATTR_INPUT_TAP_WATER_WEIGHTED_TEMPERATURE]
         return None
+
+    if _NATIVE_TEMPERATURE_API:
+
+        @property
+        def native_target_temperature_low(self):
+            return self._target_temperature_low_value()
+
+        @property
+        def native_target_temperature_high(self):
+            return self._target_temperature_high_value()
+
+        @property
+        def native_current_temperature(self):
+            return self._current_temperature_value()
+
+    else:
+
+        @property
+        def target_temperature_low(self):
+            return self._target_temperature_low_value()
+
+        @property
+        def target_temperature_high(self):
+            return self._target_temperature_high_value()
+
+        @property
+        def current_temperature(self):
+            return self._current_temperature_value()
 
     async def async_added_to_hass(self):
         """Subscribe both temperatures and the weighted hot water temperature."""
@@ -273,8 +320,8 @@ class HotWaterClimate(SettingClimate):
             changes = [
                 (register, value)
                 for register, value, current in (
-                    (HOT_WATER_START, low, self.target_temperature_low),
-                    (HOT_WATER_STOP, high, self.target_temperature_high),
+                    (HOT_WATER_START, low, self._target_temperature_low_value()),
+                    (HOT_WATER_STOP, high, self._target_temperature_high_value()),
                 )
                 if value != current
             ]
@@ -291,7 +338,7 @@ class HotWaterClimate(SettingClimate):
                 translation_placeholders=rejected.placeholders,
             ) from None
         # Raising: the stop moves first; lowering: the start moves first.
-        current_high = self.target_temperature_high
+        current_high = self._target_temperature_high_value()
         if current_high is not None and high > current_high:
             changes.sort(key=lambda change: change[0] != HOT_WATER_STOP)
         await self._async_write(changes)
