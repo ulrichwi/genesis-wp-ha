@@ -1,7 +1,8 @@
-# Test environment, pinned to what Home Assistant 2026.10.0 (homelab DEV) ships.
+# Test environment on Home Assistant 2026.10.4, the release the newest
+# pytest-homeassistant-custom-component (0.13.375) pins; no harness for 2026.12 exists yet.
 # HA 2026.10 needs Python >= 3.14.2; see CLAUDE.md, "Tests".
-homeassistant==2026.10.0
-pytest-homeassistant-custom-component==0.13.371
+homeassistant==2026.10.4
+pytest-homeassistant-custom-component==0.13.375
 # MIT; the card render check requires Node.js even when the host has no node.
 nodejs-wheel-binaries==24.19.0
 # Same library commit the integration pins; the emulator extra brings the pymodbus server.
