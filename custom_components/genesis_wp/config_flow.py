@@ -70,10 +70,13 @@ def model_capabilities(kind) -> list[str]:
 
     Built-in modules cannot be missing and combined ones follow their members, so neither is offered.
     """
-    return [
+    names = [
         rule.name
         for rule in CAPABILITY_RULES
         if gated_registers(rule, kind) and rule.rule_for(kind) not in (RULE_BUILT_IN, RULE_ANY_OF)
+    ]
+    return [name for name in names if name not in ("heating_circuit_3", "heating_circuit_4")] + [
+        name for name in names if name in ("heating_circuit_3", "heating_circuit_4")
     ]
 
 

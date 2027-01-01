@@ -90,6 +90,16 @@ async def test_every_flagged_holding_and_state_coil_has_an_entity(hass, start_em
     assert settings == expected
 
 
+@pytest.mark.parametrize(("raw", "expected"), [(0, "heat"), (1, "cool"), (2, "auto"), (7, "7")])
+async def test_heating_circuit_3_mode_uses_library_label(hass, start_emulator, raw, expected):
+    emu = await start_emulator(PROFILE_615, overrides={("holding_registers", 305): raw})
+    entry = await setup_entry(hass, emu)
+    register = c.ATTR_HOLDING_SELECTED_MODE_FOR_MIXING_VALVE_2
+    entity = _registry_entry(hass, entry, "sensor", register)
+    assert hass.states.get(entity.entity_id).state == expected
+    assert emu.writes == []
+
+
 # DHF-TEST: genesis-wp-ha/requirement-9
 # DHF-TEST: genesis-wp-ha/ac-25
 @pytest.mark.parametrize("profile", PROFILES)

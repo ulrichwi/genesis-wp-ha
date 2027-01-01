@@ -207,6 +207,7 @@ async def test_options_step_lists_modules_with_automatic_default(hass, start_emu
     assert list(fields) == expected
     assert "hot_water" not in fields  # absent: second page
     assert "heating_circuit_3" in fields  # detected since genesis-wp issue-31
+    assert list(fields).index("heating_circuit_3") > list(fields).index("buffer_tank")
     for key, select in result["data_schema"].schema.items():
         if str(key) not in fields:
             continue

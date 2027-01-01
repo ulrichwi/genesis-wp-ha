@@ -15,9 +15,9 @@ assert.ok(Panel);
 const p=new Panel(); p.hass=hass;
 const html=()=>p.shadowRoot.innerHTML;
 const styles=()=>html().split('<style>')[1].split('</style>')[0];
-const order=['internal_heat_pump','heating_system','additional_heating_circuits','buffer_tank','hot_water','cooling','pool','ksm','electric_meter_and_energy','controller'];
-const device=c=>Object.entries(hass.devices).find(([,d])=>d.identifiers.some(([dom,id])=>dom==='genesis_wp'&&id===`${hass.entry}_${c}`));
-const keyRegs={internal_heat_pump:['input_54','input_9','input_10','input_11'],heating_system:['input_12','input_18'],additional_heating_circuits:['input_40','input_147'],buffer_tank:['input_41'],hot_water:['input_15','input_17'],cooling:['input_106'],pool:['input_119','input_120'],controller:['input_13','input_157','input_158']};
+const order=['internal_heat_pump','heating_system','additional_heating_circuits','heating_circuit_3','buffer_tank','hot_water','cooling','pool','ksm','electric_meter_and_energy','controller'];
+const device=c=>{const s=p._data().sections.find(s=>s.category===c);return s?[s.id,s.device]:undefined;};
+const keyRegs={internal_heat_pump:['input_54','input_9','input_10','input_11'],heating_system:['input_12','input_18'],additional_heating_circuits:['input_40','input_147'],heating_circuit_3:['input_99','input_148','coil_16','holding_305'],buffer_tank:['input_41'],hot_water:['input_15','input_17'],cooling:['input_106'],pool:['input_119','input_120'],controller:['input_13','input_157','input_158']};
 const entity=r=>Object.keys(hass.states).find(id=>hass.states[id].attributes.register===r);
 // DHF-TEST: genesis-wp-ha/requirement-21 genesis-wp-ha/ac-82
 assert.deepEqual([...html().matchAll(/data-section="([^"]+)"/g)].map(m=>m[1]),order.filter(device));
@@ -30,7 +30,7 @@ for(const [c,keys] of Object.entries({internal_heat_pump:[9],heating_system:[18]
 for(const c of order.filter(device)) {
  const tile=html().split(`data-tile="${c}"`)[1].split('</ha-card>')[0];
  const [did]=device(c);
- const hasAlarms=Object.entries(hass.entities).some(([id,e])=>e.device_id===did&&!e.disabled_by&&id.startsWith('binary_sensor.')&&hass.states[id]?.attributes.device_class==='problem');
+ const hasAlarms=p._data().entities.some(e=>e.section===c&&e.id.startsWith('binary_sensor.')&&e.state.attributes.device_class==='problem');
  if(hasAlarms||c==='internal_heat_pump') assert.match(tile,/<div class="state">/,c);
  assert.doesNotMatch(tile,/\d+ values/,c);
  // A tile repeats flow readings only as the fallback for an otherwise empty tile.
@@ -51,7 +51,7 @@ for(const c of order.filter(device)) {
  for(const group of ['Measurements','Status','Alarms','Limits and settings']) {const i=body.indexOf('>'+group+'<');assert.ok(i>previous,group);previous=i;}
  assert.match(body,/<details><summary>Limits and settings/);
  const [did]=device(c);
- for(const [id,e] of Object.entries(hass.entities).filter(([,e])=>e.device_id===did&&!e.disabled_by)) {
+ for(const {id} of p._data().entities.filter(e=>e.section===c)) {
   const s=hass.states[id]; if(!s) continue;
   const count=body.split(`data-entity="${id}"`).length-1;
   if(id.startsWith('binary_sensor.')&&s.attributes.device_class==='problem'&&s.state==='off') assert.equal(count,0);
@@ -325,6 +325,31 @@ p.route={path:'/genesis-wp'}; assert.match(html(),/data-tile=/);
  globalThis.preUpgrade = undefined;
  for (const key of ['panel', 'hass', 'narrow', 'route']) assert.ok(!Object.hasOwn(early, key), key);
  assert.match(early.shadowRoot.innerHTML, /data-section="internal_heat_pump"/);
+}
+
+// Circuits share a device but must not share a panel tab.
+{
+ const view=new Panel();
+ const makeHass=excluded=>({
+  ...hass,
+  entities:Object.fromEntries(Object.entries(hass.entities).filter(([id])=>
+   !excluded.includes(hass.states[id]?.attributes.register_group))),
+ });
+ view.hass=makeHass([]);
+ let markup=view.shadowRoot.innerHTML;
+ assert.match(markup,/data-tab="additional_heating_circuits"[^>]*>Circuit 2/);
+ assert.match(markup,/data-tab="heating_circuit_3"[^>]*>Circuit 3/);
+ view.route={path:'/genesis-wp/heating_circuit_3'};
+ markup=view.shadowRoot.innerHTML;
+ assert.ok(markup.includes(`data-entity="${entity('input_99')}"`));
+ assert.ok(!markup.includes(`data-entity="${entity('input_40')}"`));
+ view.route={path:'/genesis-wp'};
+ view.hass=makeHass(['heating_circuit_2']);
+ assert.doesNotMatch(view.shadowRoot.innerHTML,/data-tab="additional_heating_circuits"/);
+ assert.match(view.shadowRoot.innerHTML,/data-tab="heating_circuit_3"/);
+ view.hass=makeHass(['heating_circuit_3']);
+ assert.match(view.shadowRoot.innerHTML,/data-tab="additional_heating_circuits"/);
+ assert.doesNotMatch(view.shadowRoot.innerHTML,/data-tab="heating_circuit_3"/);
 }
 
 console.log("HARNESS-COMPLETE");

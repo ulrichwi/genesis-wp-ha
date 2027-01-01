@@ -9,9 +9,12 @@ import { GenesisWpHeatingCurveCard } from './genesis-wp-heating-curve-card.js';
 
 const SECTIONS=['internal_heat_pump','heating_system','additional_heating_circuits','buffer_tank','hot_water','cooling','pool','ksm','electric_meter_and_energy','controller'];
 const ICONS={internal_heat_pump:'heat-pump',heating_system:'radiator',additional_heating_circuits:'radiator',buffer_tank:'storage-tank',hot_water:'water-boiler',cooling:'snowflake',pool:'pool',ksm:'shield-check',electric_meter_and_energy:'meter-electric',controller:'chip'};
+const CIRCUIT_SECTIONS={heating_circuit_2:'additional_heating_circuits',heating_circuit_3:'heating_circuit_3',heating_circuit_4:'heating_circuit_4'};
+const CIRCUIT_ORDER=['additional_heating_circuits','heating_circuit_3','heating_circuit_4','additional_heating_circuits_other'];
 // Key readings per section, as [register, tone]. Tone picks a theme state color.
 const KEYS={internal_heat_pump:[['input_54'],['input_9','heat'],['input_10','cool'],['input_11','cool']],
  heating_system:[['input_12','heat'],['input_18']],additional_heating_circuits:[['input_40','heat'],['input_147']],
+ heating_circuit_3:[['input_99'],['input_148'],['coil_16'],['holding_305']],
  buffer_tank:[['input_41','heat']],hot_water:[['input_15','heat'],['input_17']],cooling:[['input_106','cool']],
  pool:[['input_119','heat'],['input_120']],controller:[['input_13','cool'],['input_157'],['input_158']]};
 // DHF-REQ: genesis-wp-ha/requirement-25
@@ -33,16 +36,18 @@ const FLOW_SPEED_STORAGE = 'genesis_wp_flow_speed';
 // UI strings and short labels. English is the fallback for every language.
 const TEXT={
  en:{title:'Heat pump',overview:'Overview',energy_flow:'Energy flow',ground:'Ground loop',heat_pump:'Heat pump',buffer_tank:'Buffer tank',house:'House',
+  mode:{heat:'Heat',cool:'Cool',auto:'Automatic'},
   supply_hc1:'Circuit 1 supply',supply_hc2:'Circuit 2 supply',heating_curve:'Heating curve',
   measurements:'Measurements',status:'Status',alarms:'Alarms',settings:'Limits and settings',flow_speed:'Flow animation speed',active:'{n} active',
   alarms_ok:'No active alarms',not_active:'Not active',signals_on:'{n} on',scroll:'Scroll sideways for the full diagram',no_alarms:'No alarms',values:'{n} values',entry:'Plant',
-  section:{internal_heat_pump:'Heat pump',heating_system:'Heating',additional_heating_circuits:'Circuit 2',buffer_tank:'Buffer tank',
+  section:{internal_heat_pump:'Heat pump',heating_system:'Heating',additional_heating_circuits:'Circuit 2',heating_circuit_3:'Circuit 3',heating_circuit_4:'Circuit 4',additional_heating_circuits_other:'Additional heating circuits',buffer_tank:'Buffer tank',
    hot_water:'Hot water',cooling:'Cooling',pool:'Pool',ksm:'Safety module',electric_meter_and_energy:'Energy',controller:'Controller'}},
  de:{title:'W\u00e4rmepumpe',overview:'\u00dcbersicht',energy_flow:'Energiefluss',ground:'Erdsonde',heat_pump:'W\u00e4rmepumpe',buffer_tank:'Pufferspeicher',house:'Haus',
+  mode:{heat:'Heizen',cool:'K\u00fchlen',auto:'Automatik'},
   supply_hc1:'Vorlauf Heizkreis 1',supply_hc2:'Vorlauf Heizkreis 2',heating_curve:'Heizkurve',
   measurements:'Messwerte',status:'Status',alarms:'Alarme',settings:'Grenzen und Einstellungen',flow_speed:'Geschwindigkeit der Flussanimation',active:'{n} aktiv',
   alarms_ok:'Keine aktiven Alarme',not_active:'Nicht aktiv',signals_on:'{n} ein',scroll:'Seitlich scrollen f\u00fcr das ganze Schema',no_alarms:'Keine Alarme',values:'{n} Werte',entry:'Anlage',
-  section:{internal_heat_pump:'W\u00e4rmepumpe',heating_system:'Heizung',additional_heating_circuits:'Heizkreis 2',buffer_tank:'Pufferspeicher',
+  section:{internal_heat_pump:'W\u00e4rmepumpe',heating_system:'Heizung',additional_heating_circuits:'Heizkreis 2',heating_circuit_3:'Heizkreis 3',heating_circuit_4:'Heizkreis 4',additional_heating_circuits_other:'Weitere Heizkreise',buffer_tank:'Pufferspeicher',
    hot_water:'Warmwasser',cooling:'K\u00fchlung',pool:'Pool',ksm:'Sicherheitsmodul',electric_meter_and_energy:'Energie',controller:'Regler'}},
 };
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -152,21 +157,29 @@ export class GenesisWpPanel extends HTMLElement {
  _entries(devices){const out=[];for(const [,d] of devices)for(const [dom,id] of d.identifiers||[]){if(dom!=='genesis_wp')continue;const c=SECTIONS.find(c=>id.endsWith('_'+c));if(c){const e=id.slice(0,-c.length-1);if(!out.includes(e))out.push(e);}}return out;}
  _data(){const devices=Object.entries(this._hass.devices||{});const entries=this._entries(devices);
   const entry=entries.includes(this._entry)?this._entry:entries[0];
-  const sections=SECTIONS.flatMap(category=>{const found=devices.find(([,d])=>(d.identifiers||[]).some(([dom,id])=>dom==='genesis_wp'&&id===`${entry}_${category}`));return found?[{category,id:found[0],device:found[1],icon:ICONS[category]}]:[];});
-  const entities=Object.entries(this._hass.entities||{}).flatMap(([id,e])=>{const state=this._hass.states[id];return !e.disabled_by&&state?.attributes.register&&sections.some(s=>s.id===e.device_id)?[{id,state,register:state.attributes.register,deviceId:e.device_id}]:[];});
+  const devicesBySection=SECTIONS.flatMap(category=>{const found=devices.find(([,d])=>(d.identifiers||[]).some(([dom,id])=>dom==='genesis_wp'&&id===`${entry}_${category}`));return found?[{category,id:found[0],device:found[1],icon:ICONS[category]}]:[];});
+  const entities=Object.entries(this._hass.entities||{}).flatMap(([id,e])=>{const state=this._hass.states[id],device=devicesBySection.find(s=>s.id===e.device_id);
+   if(e.disabled_by||!state?.attributes.register||!device)return [];
+   const section=CIRCUIT_SECTIONS[state.attributes.register_group]||(device.category==='additional_heating_circuits'?'additional_heating_circuits_other':device.category);
+   return [{id,state,register:state.attributes.register,deviceId:e.device_id,section}];});
+  const circuits=CIRCUIT_ORDER.flatMap(category=>{const entity=entities.find(e=>e.section===category);if(!entity)return [];
+   const device=devicesBySection.find(s=>s.id===entity.deviceId);return [{...device,category,icon:'radiator',circuit:true}];});
+  const sections=devicesBySection.flatMap(s=>s.category==='additional_heating_circuits'?circuits:[s]);
+  if(circuits.length&&!devicesBySection.some(s=>s.category==='additional_heating_circuits'))sections.push(...circuits);
   // Opt-in write entities name the registers they change; their rows open the control instead of the sensor.
   this._controls={};
   for(const [id,e] of Object.entries(this._hass.entities||{})){const controls=this._hass.states[id]?.attributes.controls;
-   if(!e.disabled_by&&Array.isArray(controls)&&sections.some(s=>s.id===e.device_id))for(const r of controls)this._controls[r]=id;}
+   if(!e.disabled_by&&Array.isArray(controls)&&devicesBySection.some(s=>s.id===e.device_id))for(const r of controls)this._controls[r]=id;}
   return {entries,entry,sections,entities};
  }
  _name(e){const d=this._hass.devices[e.deviceId];return shortLabel(this._hass,e.register,e.state.attributes.friendly_name||e.id,d?.name_by_user||d?.name);}
  _value(e){const s=e.state;if(['unavailable','unknown'].includes(s.state))return this._hass.localize?.(`state.default.${s.state}`)||s.state;
+  if(e.register==='holding_305'&&['heat','cool','auto'].includes(s.state))return this._t('mode.'+s.state);
   return this._hass.formatEntityState?.(s)??[s.state,s.attributes.unit_of_measurement].filter(Boolean).join(' ');}
  _row(e,tone='',key=false,label){const control=this._controls?.[e.register];
   return `<div class="reading${key?' key':''}${tone?' '+tone:''}${control?' control':''}" data-entity="${esc(control||e.id)}" role="button" tabindex="0"><span class="label" title="${esc(e.state.attributes.friendly_name||e.id)}">${esc(label?this._t(label):this._name(e))}${control?'<ha-icon icon="mdi:pencil"></ha-icon>':''}</span><span class="value">${esc(this._value(e))}</span></div>`;}
  _keys(list,entities,key=false){return list.flatMap(([r,tone,label])=>{const e=entities.find(e=>e.register===r);return e?[this._row(e,tone,key,label)]:[];}).join('');}
- _sectionName(s){return s.device.name_by_user||this._t('section.'+s.category)||s.device.name||s.category;}
+ _sectionName(s){return (!s.circuit&&s.device.name_by_user)||this._t('section.'+s.category)||s.device.name||s.category;}
  // One-line section state: active alarms first, then the alarm count, then the value count.
  // Optional mode entity first, e.g. "Heat - 18 alarms ok". No line when there is nothing to say.
  _state(own,mode){const alarms=own.filter(alarm),on=alarms.filter(e=>e.state.state==='on').length;
@@ -181,7 +194,7 @@ export class GenesisWpPanel extends HTMLElement {
   const mode=entities.find(e=>e.register==='input_1');
   const flow=nodes?`<ha-card data-flow><h2>${esc(this._t('energy_flow'))}</h2>${mode?`<div class="readings">${this._row(mode)}</div>`:''}<div class="flow">${nodes}</div></ha-card>`:'';
   const inFlow=new Set(FLOW.flatMap(([,,k])=>k.map(([r])=>r)));
-  const tiles=sections.map(s=>{const own=entities.filter(e=>e.deviceId===s.id);let keys=this._keys((KEYS[s.category]||[]).filter(([r])=>!inFlow.has(r)),entities);
+  const tiles=sections.map(s=>{const own=entities.filter(e=>e.section===s.category);let keys=this._keys((KEYS[s.category]||[]).filter(([r])=>!inFlow.has(r)),entities);
    let state=this._state(own,s.category==='internal_heat_pump'?mode:null);
    // Never an empty tile: fall back to the section's own key readings, then to its binary signals.
    if(!keys&&!state)keys=this._keys(KEYS[s.category]||[],entities);
@@ -190,7 +203,7 @@ export class GenesisWpPanel extends HTMLElement {
   return `${flow}<div class="tiles">${tiles}</div>`;
  }
  _detail(selected,entities,entry){
-  const own=entities.filter(e=>e.deviceId===selected.id);
+  const own=entities.filter(e=>e.section===selected.category);
   const curves=['heating_system','additional_heating_circuits'].includes(selected.category)?own.filter(e=>Array.isArray(e.state.attributes.curve)):[];
   const rows=own.filter(e=>!curves.length||!curvePoint(e));const alarms=rows.filter(alarm);
   // Changeable settings stay in view in the head card instead of the collapsed settings group.
@@ -223,7 +236,7 @@ export class GenesisWpPanel extends HTMLElement {
   for(const [tag,cls] of [['genesis-wp-device-card',GenesisWpDeviceCard],['genesis-wp-heating-curve-card',GenesisWpHeatingCurveCard]])
    if(!customElements.get(tag))customElements.define(tag,cls);
   const {entries,entry,sections,entities}=this._data();const selected=sections.find(s=>s.category===this._section);
-  const badge=s=>entities.filter(e=>e.deviceId===s.id&&alarm(e)&&e.state.state==='on').length;
+  const badge=s=>entities.filter(e=>e.section===s.category&&alarm(e)&&e.state.state==='on').length;
   const select=entries.length>1?`<select data-entry aria-label="${esc(this._t('entry'))}">${entries.map(e=>`<option value="${esc(e)}"${e===entry?' selected':''}>${esc(this._titles?.[e]||e)}</option>`).join('')}</select>`:'';
   const toolbar=`<div class="toolbar"><ha-menu-button></ha-menu-button><div class="name">${esc(this._t('title'))}</div>${select}</div>`;
   const tabs=`<nav class="tabs" role="tablist"><button role="tab" data-tab="" aria-selected="${!selected}">${esc(this._t('overview'))}</button>${sections.map(s=>{const n=badge(s);return `<button role="tab" data-tab="${s.category}" aria-selected="${selected?.category===s.category}">${esc(this._sectionName(s))}${n?` <span class="badge">${n}</span>`:''}</button>`;}).join('')}</nav>`;

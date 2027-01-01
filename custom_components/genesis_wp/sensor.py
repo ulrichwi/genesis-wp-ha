@@ -5,6 +5,7 @@ from numbers import Number
 
 from genesis_wp.const import KEY_KIND
 from genesis_wp.const import KEY_UNIT
+from genesis_wp.const import ATTR_HOLDING_SELECTED_MODE_FOR_MIXING_VALVE_2
 from genesis_wp.const import REG_INPUT
 from genesis_wp.const import KEY_REG_TYPE
 from genesis_wp.const import REG_HOLDING
@@ -340,7 +341,12 @@ class ThermiaSettingSensor(RegisterSensor):
     @property
     def native_value(self):
         """Return the state."""
-        return self.coordinator.data.get(self.kind)
+        value = self.coordinator.data.get(self.kind)
+        if self.kind == ATTR_HOLDING_SELECTED_MODE_FOR_MIXING_VALVE_2:
+            label = self.coordinator.thermia.labels.get(self.kind)
+            if label is not None and label.raw == value and label.label is not None:
+                return label.label
+        return value
 
 
 # DHF-REQ: genesis-wp-ha/requirement-26
