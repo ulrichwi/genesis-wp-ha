@@ -217,9 +217,10 @@ async def test_module_step_offers_only_choices_the_emulator_accepts(hass, socket
     fields = {str(k): k.default() for k in result["data_schema"].schema}
 
     assert list(fields) == _accepted_both_ways(get_profile(PROFILE_615))
-    assert not fields.keys() & {"ksm", "smart_grid", "additional_heater", "heating_circuit_3", "heating_circuit_4"}
+    assert not fields.keys() & {"ksm", "smart_grid", "additional_heater", "heating_circuit_4"}
+    assert "heating_circuit_3" in fields  # emulated since genesis-wp issue-31
     # Defaults: on where the 6.1.5 capture shows the module (the owner's plant), off elsewhere.
-    assert {name for name, on in fields.items() if on} == {"heating_circuit_2", "buffer_tank"}
+    assert {name for name, on in fields.items() if on} == {"heating_circuit_2", "heating_circuit_3", "buffer_tank"}
     assert all(isinstance(v, bool) for v in fields.values())
 
 
@@ -237,6 +238,22 @@ async def test_emulated_plant_matches_the_chosen_modules(hass, socket_enabled):
     hot_water = _register_ids(entry, gates("hot_water"))
     assert hot_water and hot_water <= registered
     assert not _register_ids(entry, gates("heating_circuit_2")) & registered
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_emulated_heating_circuit_3_creates_its_entities(hass, socket_enabled):
+    """Heating circuit 3 registers are readable on the WPE-I since genesis-wp issue-31."""
+    entry = await _emulated_entry(hass, PROFILE_615, {"heating_circuit_3": True})
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    await coordinator.async_refresh()
+    assert coordinator.thermia.capability_state("heating_circuit_3") == "present"
+
+    heating_circuit_3 = _register_ids(entry, gates("heating_circuit_3"))
+    assert heating_circuit_3 and heating_circuit_3 <= _unique_ids(hass, entry)
+    assert await hass.config_entries.async_remove(entry.entry_id)
+
+    entry = await _emulated_entry(hass, PROFILE_615, {"heating_circuit_3": False})
+    assert not _register_ids(entry, gates("heating_circuit_3")) & _unique_ids(hass, entry)
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 

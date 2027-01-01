@@ -82,7 +82,8 @@ async def test_every_flagged_holding_and_state_coil_has_an_entity(hass, start_em
     entries = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
     actual = {(e.domain, e.unique_id) for e in entries}
 
-    assert (len(HOLDINGS), len(STATE_COILS)) == (66, 24)
+    # Heating circuit 3 (genesis-wp issue-31) adds holdings 199-207, 305, 306 and coils 16, 43.
+    assert (len(HOLDINGS), len(STATE_COILS)) == (77, 26)
     settings = {(domain, u) for domain, u in actual if "_holding_" in u or "_coil_" in u}
     expected = {("sensor", _unique_id(entry, r)) for r in PLANT_HOLDINGS}
     expected |= {("binary_sensor", _unique_id(entry, r)) for r in PLANT_STATE_COILS}
