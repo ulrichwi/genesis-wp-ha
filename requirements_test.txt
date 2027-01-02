@@ -3,6 +3,8 @@
 # HA 2026.10 needs Python >= 3.14.2; see CLAUDE.md, "Tests".
 homeassistant==2026.10.4
 pytest-homeassistant-custom-component==0.13.375
+# The HA 2026.10 test fixtures need habluetooth.util.recover_adapter (issue #32).
+habluetooth==7.1.3
 # MIT; the card render check requires Node.js even when the host has no node.
 nodejs-wheel-binaries==24.19.0
 # Same library commit the integration pins; the emulator extra brings the pymodbus server.
