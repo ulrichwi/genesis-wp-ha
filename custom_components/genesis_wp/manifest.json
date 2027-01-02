@@ -22,7 +22,7 @@
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/ulrichwi/genesis-wp-ha/issues",
   "requirements": [
-    "genesis-wp[emulator]@git+https://github.com/ulrichwi/genesis-wp@95c095e2253997fabe49cb00fd4668cfc09a3093"
+    "genesis-wp[emulator]@git+https://github.com/ulrichwi/genesis-wp@f75bfe1964528d5e9d1607b7c58bd8de2c4b0706"
   ],
-  "version": "0.5.3"
+  "version": "0.5.4"
 }

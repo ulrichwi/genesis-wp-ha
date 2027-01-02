@@ -42,6 +42,8 @@ Both kinds of entry have **Configure** (the options): one choice per module of t
 
 The heat pump's entities sit on child devices of the heat pump, one per plant section: heating system, additional heating circuits, buffer tank, hot water, cooling, pool, internal heat pump, refrigerant safety module, electric meter and energy, controller. A section without entities gets no child device. Alarms and read-only settings appear under *Diagnostic*.
 
+The Genesis WP panel shows additional heating circuits in separate tabs when their entities are present. For circuit 3, the selected heating/cooling mode and the documented enable setting are separate from an indication that cooling is currently running.
+
 An emulator on another machine also works: run `genesis-wp-emulator --host 0.0.0.0 --port 5020 --dynamics` there (from the genesis-wp library's `emulator` extra), then add a **Real heat pump** with that host and port 5020.
 
 ## Changing settings (opt-in, off by default)
